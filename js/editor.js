@@ -29,6 +29,7 @@
         .modo-editor [data-t]:focus, .modo-editor [data-cf]:focus { outline: 2px solid #c0864a; outline-offset: 2px; background: rgba(255,255,255,.12); }
         .modo-editor [data-cf]:empty::before { content: attr(data-vacio); opacity: .5; font-style: italic; }
         .modo-editor .ed-sel { outline: 3px solid #34644e !important; outline-offset: 3px; }
+        .ed-tinaja-txt { background: #fef08a !important; color: #713f12 !important; }
         .cab-off-ed { opacity: .3 !important; outline: 2px dashed #dc2626 !important; outline-offset: 2px; }
         #ed-barra, #ed-panel { font-family: "Plus Jakarta Sans", sans-serif; }
     `;
@@ -51,7 +52,7 @@
                 <label class="hidden sm:flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-lg px-2.5 py-2 cursor-pointer">
                     <input type="checkbox" id="ed-tinaja" class="w-4 h-4"> Ofrecemos tinaja
                 </label>
-                <button type="button" id="ed-pestana" class="hidden md:inline-flex text-xs font-semibold bg-white/15 hover:bg-white/25 rounded-lg px-2.5 py-2">Título pestaña</button>
+                <button type="button" id="ed-pestana" class="text-xs font-semibold bg-white/15 hover:bg-white/25 rounded-lg px-2.5 py-2" title="Título y descripción que se ven al compartir el link por WhatsApp y en Google"><i class="fa-brands fa-whatsapp mr-1"></i><span class="hidden md:inline">Al compartir</span></button>
                 <a href="admin.html" id="ed-salir" class="text-xs font-semibold bg-white/15 hover:bg-white/25 rounded-lg px-2.5 py-2">Salir</a>
                 <button type="button" id="ed-guardar" class="text-xs font-bold bg-bosque-900 hover:bg-bosque-950 rounded-lg px-3 py-2"><i class="fa-solid fa-floppy-disk mr-1"></i>Guardar</button>
             </div>
@@ -125,6 +126,34 @@
         repintarOcultos();
         marcarSucio();
         showToast(on ? 'La tinaja vuelve a aparecer en la página.' : 'Todo lo de la tinaja se ocultará de la página.');
+        setTimeout(avisarTextosTinaja, 1200);
+    }
+
+    // ---------- vista al compartir el link (WhatsApp / Google) ----------
+    function editarCompartir() {
+        if (ed.sel) ed.sel.classList.remove('ed-sel');
+        const meta = document.querySelector('meta[name="description"]');
+        const desc = ed.extra.descripcion_meta || (meta ? meta.content : '');
+        $('ed-panel-in').innerHTML = `
+            <p class="font-bold text-bosque-950 mb-2"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>Cómo se ve el link al compartirlo (WhatsApp, Facebook, Google)</p>
+            <label class="block"><span class="etiqueta">Título</span><input id="ed-m-tit" class="campo !py-2" maxlength="90" value="${esc(ed.extra.titulo_pestana || document.title)}"></label>
+            <label class="block mt-2"><span class="etiqueta">Descripción</span><textarea id="ed-m-desc" rows="2" maxlength="200" class="campo !py-2">${esc(desc)}</textarea></label>
+            <p class="text-[11px] text-stone-500 mt-1">La foto que sale es la de portada. Ojo: WhatsApp guarda la vista previa un tiempo; los cambios se ven en links compartidos de nuevo, a veces después de unas horas.</p>`;
+        $('ed-m-tit').addEventListener('input', e => { ed.extra.titulo_pestana = e.target.value.trim(); document.title = ed.extra.titulo_pestana || document.title; marcarSucio(); });
+        $('ed-m-desc').addEventListener('input', e => { ed.extra.descripcion_meta = e.target.value.trim(); marcarSucio(); });
+    }
+
+    // Al apagar la tinaja: marcar en amarillo los textos que todavía la nombran
+    function avisarTextosTinaja() {
+        document.querySelectorAll('.ed-tinaja-txt').forEach(x => x.classList.remove('ed-tinaja-txt'));
+        if (hayTinajaEd()) return;
+        const quedan = [...document.querySelectorAll('[data-t],[data-cf]')]
+            .filter(el => /tinaja/i.test(el.textContent) && !el.closest('.cab-off-ed'));
+        quedan.forEach(el => el.classList.add('ed-tinaja-txt'));
+        const meta = ed.extra.descripcion_meta || (document.querySelector('meta[name="description"]') || {}).content || '';
+        const enMeta = /tinaja/i.test(meta) || /tinaja/i.test(ed.extra.titulo_pestana || '');
+        if (quedan.length || enMeta)
+            showToast(`Aún hay ${quedan.length} texto(s) que nombran la tinaja (marcados en amarillo)${enMeta ? ' y también la vista al compartir' : ''}. Cámbialos o quítalos.`, 'warning');
     }
 
     // ---------- selección ----------
@@ -302,7 +331,7 @@
         const t = (estado.ajustes && estado.ajustes.textos) || {};
         ed.ocultos = new Set(Array.isArray(t.ocultos) ? t.ocultos : []);
         ed.funciones = { ...(t.funciones || {}) };
-        ed.extra = { titulo_pestana: t.titulo_pestana || '', horarios_llegada: t.horarios_llegada || '', img_portada: t.img_portada || '' };
+        ed.extra = { titulo_pestana: t.titulo_pestana || '', descripcion_meta: t.descripcion_meta || '', horarios_llegada: t.horarios_llegada || '', img_portada: t.img_portada || '' };
 
         document.body.classList.add('modo-editor');
         document.body.appendChild(barra);
@@ -316,6 +345,7 @@
             el.spellcheck = true;
         });
         repintarOcultos();
+        avisarTextosTinaja();
 
         // Pinchar = seleccionar/editar; nunca navegar ni enviar formularios.
         document.addEventListener('click', e => {
@@ -333,14 +363,16 @@
             const el = e.target.closest && e.target.closest('[data-t],[data-cf]');
             if (el && e.key === 'Enter' && el.dataset.cf !== 'descripcion') { e.preventDefault(); el.blur(); }
         }, true);
-        document.addEventListener('input', e => { if (e.target.closest && e.target.closest('[data-t],[data-cf]')) marcarSucio(); }, true);
+        document.addEventListener('input', e => {
+            const el = e.target.closest && e.target.closest('[data-t],[data-cf]');
+            if (!el) return;
+            marcarSucio();
+            if (!/tinaja/i.test(el.textContent)) el.classList.remove('ed-tinaja-txt');
+        }, true);
 
         $('ed-guardar').addEventListener('click', guardar);
         $('ed-tinaja').addEventListener('change', () => cambiarTinaja($('ed-tinaja').checked));
-        $('ed-pestana').addEventListener('click', () => {
-            const v = prompt('Título que se ve en la pestaña del navegador y en Google:', document.title);
-            if (v != null) { ed.extra.titulo_pestana = v.trim(); document.title = v.trim() || document.title; marcarSucio(); }
-        });
+        $('ed-pestana').addEventListener('click', editarCompartir);
         $('ed-salir').addEventListener('click', e => {
             if (ed.sucio && !confirm('Hay cambios sin guardar. ¿Salir igual?')) e.preventDefault();
         });

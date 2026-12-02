@@ -972,7 +972,16 @@ async function renderTextos() {
                 : `<input data-tx="${it.key}" class="campo" placeholder="${esc(it.def)}" value="${v}">`}
         </div>`;
     };
-    $('tx-campos').innerHTML = pl.grupos.map(g => `
+    const compartir = `
+        <div class="bg-white rounded-2xl border border-stone-200 p-5">
+            <h3 class="font-bold text-bosque-950 mb-1"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>Al compartir el link (WhatsApp, Facebook, Google)</h3>
+            <p class="text-xs text-stone-500 mb-3">La foto que se muestra es la de portada.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div><label class="etiqueta">Título</label><input data-tx="titulo_pestana" class="campo" maxlength="90" placeholder="Refugio del Llanquihue | Cabañas & Check-in en Puerto Varas" value="${esc(t.titulo_pestana || '')}"></div>
+                <div><label class="etiqueta">Descripción</label><input data-tx="descripcion_meta" class="campo" maxlength="200" placeholder="Cabañas en Puerto Varas. Revisa disponibilidad y coordina tu reserva por WhatsApp." value="${esc(t.descripcion_meta || '')}"></div>
+            </div>
+        </div>`;
+    $('tx-campos').innerHTML = compartir + pl.grupos.map(g => `
         <div class="bg-white rounded-2xl border border-stone-200 p-5">
             <h3 class="font-bold text-bosque-950 mb-3">${esc(g.nombre)}</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${g.items.map(campo).join('')}</div>
