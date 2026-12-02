@@ -946,7 +946,8 @@ async function cargarPlantilla() {
         const g = (el.closest('[data-tg]') || {}).dataset?.tg || 'Otros';
         let grupo = grupos.find(x => x.nombre === g);
         if (!grupo) { grupo = { nombre: g, items: [] }; grupos.push(grupo); }
-        grupo.items.push({ key: el.dataset.t, label: el.dataset.tl || el.dataset.t, def: el.textContent.replace(/\s+/g, ' ').trim() });
+        const def = el.textContent.replace(/\s+/g, ' ').trim();
+        grupo.items.push({ key: el.dataset.t, label: el.dataset.tl || (def.length > 45 ? def.slice(0, 45) + '…' : def), def });
     });
     const horarios = [...doc.querySelectorAll('#arrival-time option')].map(o => o.value);
     const portada = (doc.getElementById('hero-img') || {}).getAttribute?.('src') || '';
@@ -1004,12 +1005,13 @@ $('tx-portada-quitar').addEventListener('click', () => {
 });
 
 $('btn-guardar-textos').addEventListener('click', async () => {
-    const textos = {};
+    // Se parte de lo guardado para no perder lo oculto, la tinaja, etc. (editor visual)
+    const textos = { ...((A.ajustes && A.ajustes.textos) || {}) };
     document.querySelectorAll('[data-tx]').forEach(el => {
         const v = el.value.replace(/\r/g, '').trim();
-        if (v) textos[el.dataset.tx] = v;
+        if (v) textos[el.dataset.tx] = v; else delete textos[el.dataset.tx];
     });
-    if (A.txImg) textos.img_portada = A.txImg;
+    if (A.txImg) textos.img_portada = A.txImg; else delete textos.img_portada;
     const btn = $('btn-guardar-textos'); btn.disabled = true;
     const { data, error } = await cabDb.from('cab_ajustes').update({ textos }).eq('id', 1).select().single();
     btn.disabled = false;

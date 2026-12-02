@@ -96,12 +96,42 @@ function aplicarAjustes() {
 // ==================== TEXTOS EDITABLES ====================
 // Cada elemento con data-t="clave" muestra el texto guardado en el admin
 // (cab_ajustes.textos). Si está vacío, queda el texto original de la página.
+// Modo edición: index.html?editar (solo para el administrador, ver js/editor.js)
+const MODO_EDITOR = new URLSearchParams(location.search).has('editar');
+
+// ¿Se ofrece tinaja? Se apaga desde el editor y desaparece de toda la página.
+function hayTinaja() {
+    const f = ((estado.ajustes && estado.ajustes.textos) || {}).funciones || {};
+    return f.tinaja !== false;
+}
+
+// Oculta (o, en el editor, deja en gris) lo que el admin desmarcó.
+function aplicarOcultos() {
+    const t = (estado.ajustes && estado.ajustes.textos) || {};
+    const ocultos = new Set(Array.isArray(t.ocultos) ? t.ocultos : []);
+    const sinTinaja = !hayTinaja();
+    const clase = MODO_EDITOR ? 'cab-off-ed' : 'cab-off';
+    document.querySelectorAll('[data-t],[data-b]').forEach(el => {
+        const off = ocultos.has(el.dataset.b) || ocultos.has(el.dataset.t) || (sinTinaja && el.dataset.f === 'tinaja');
+        el.classList.toggle(clase, off);
+    });
+    if (sinTinaja) document.getElementById('hottub-ready').checked = false;
+}
+
 function aplicarTextos() {
     const t = (estado.ajustes && estado.ajustes.textos) || {};
     document.querySelectorAll('[data-t]').forEach(el => {
+        if (el.dataset.def == null) el.dataset.def = el.textContent.replace(/\s+/g, ' ').trim();
         const v = t[el.dataset.t];
         if (typeof v === 'string' && v.trim()) el.textContent = v.trim();
     });
+    document.querySelectorAll('[data-tp]').forEach(el => {
+        if (el.dataset.def == null) el.dataset.def = el.placeholder;
+        const v = t[el.dataset.tp];
+        if (typeof v === 'string' && v.trim()) el.placeholder = v.trim();
+    });
+    if (t.titulo_pestana) document.title = t.titulo_pestana;
+    aplicarOcultos();
     const img = urlSegura(t.img_portada);
     if (img) document.getElementById('hero-img').src = img;
     const horarios = String(t.horarios_llegada || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -141,14 +171,14 @@ function renderCabanas() {
         const enlaces = estado.enlaces.filter(e => e.cabana_id === c.id && urlSegura(e.url));
         const disponible = /disponible/i.test(c.etiqueta || '');
         return `
-        <article class="bg-white rounded-3xl overflow-hidden border border-stone-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
+        <article data-cid="${esc(c.id)}" class="bg-white rounded-3xl overflow-hidden border border-stone-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
             <div>
                 <div class="relative h-64 overflow-hidden bg-stone-200">
                     <img src="${esc(actual.url)}" alt="${esc(actual.caption || c.nombre)}" loading="lazy"
                          onerror="this.onerror=null;this.src='${FOTO_VACIA}'"
                          data-accion="lightbox" data-cabana="${esc(c.id)}" data-idx="${idx}"
                          class="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition duration-500">
-                    ${c.etiqueta ? `<div class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-xs font-bold backdrop-blur-md ${disponible ? 'bg-bosque-900/80 text-emerald-300' : 'bg-amber-900/85 text-amber-200'}">• ${esc(c.etiqueta)}</div>` : ''}
+                    ${c.etiqueta ? `<div class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-xs font-bold backdrop-blur-md ${disponible ? 'bg-bosque-900/80 text-emerald-300' : 'bg-amber-900/85 text-amber-200'}">• <span data-cf="etiqueta">${esc(c.etiqueta)}</span></div>` : ''}
                     <button type="button" data-accion="lightbox" data-cabana="${esc(c.id)}" data-idx="${idx}" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white text-xs flex items-center justify-center transition" title="Ampliar galería">
                         <i class="fa-solid fa-expand pointer-events-none"></i>
                     </button>
@@ -172,15 +202,15 @@ function renderCabanas() {
                         <span>•</span>
                         <span><i class="fa-solid fa-bath text-bosque-700 mr-1"></i>${c.banos} baño${c.banos > 1 ? 's' : ''}</span>
                     </div>
-                    <h3 class="font-serif text-2xl font-bold text-bosque-950">${esc(c.nombre)}</h3>
-                    ${c.lema ? `<p class="text-xs text-stone-500 mt-1">${esc(c.lema)}</p>` : ''}
-                    ${c.descripcion ? `<p class="text-sm text-stone-600 mt-3 leading-relaxed whitespace-pre-line">${esc(c.descripcion)}</p>` : ''}
+                    <h3 data-cf="nombre" class="font-serif text-2xl font-bold text-bosque-950">${esc(c.nombre)}</h3>
+                    ${c.lema || MODO_EDITOR ? `<p data-cf="lema" data-vacio="Frase corta (opcional)" class="text-xs text-stone-500 mt-1">${esc(c.lema)}</p>` : ''}
+                    ${c.descripcion || MODO_EDITOR ? `<p data-cf="descripcion" data-vacio="Descripción (opcional)" class="text-sm text-stone-600 mt-3 leading-relaxed whitespace-pre-line">${esc(c.descripcion)}</p>` : ''}
                     ${c.amenidades.length ? `
                     <div class="grid grid-cols-2 gap-2 mt-5 pt-4 border-t border-stone-100">
-                        ${c.amenidades.map(a => `
-                            <div class="flex items-center gap-2 text-xs text-stone-700 font-medium">
+                        ${c.amenidades.map((a, i) => (!MODO_EDITOR && !hayTinaja() && /tinaja/i.test(a.label)) ? '' : `
+                            <div data-am="${i}" data-bl="Equipamiento: ${esc(a.label)}" class="flex items-center gap-2 text-xs text-stone-700 font-medium ${!hayTinaja() && /tinaja/i.test(a.label) ? 'cab-off-ed' : ''}">
                                 <i class="fa-solid ${esc(/^fa-[a-z0-9-]+$/.test(a.icon) ? a.icon : 'fa-check')} text-madera-600 w-4 text-center"></i>
-                                <span>${esc(a.label)}</span>
+                                <span data-cf="amenidad">${esc(a.label)}</span>
                             </div>`).join('')}
                     </div>` : ''}
                     ${enlaces.length ? `
@@ -199,7 +229,7 @@ function renderCabanas() {
             <div class="px-6 pb-6 pt-2 flex items-center justify-between gap-3">
                 <div>
                     <span class="text-[11px] text-stone-400 block">Tarifa por noche</span>
-                    <span class="text-lg font-serif font-bold text-bosque-900">${formatCLP(c.precio_noche)}</span>
+                    <span class="text-lg font-serif font-bold text-bosque-900">$<span data-cf="precio_noche">${Number(c.precio_noche || 0).toLocaleString('es-CL')}</span> CLP</span>
                 </div>
                 <button type="button" data-accion="reservar" data-cabana="${esc(c.id)}" class="px-4 py-2.5 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold transition flex items-center gap-1.5">
                     <span class="pointer-events-none">Reservar ésta</span><i class="fa-solid fa-calendar-plus pointer-events-none"></i>
@@ -378,7 +408,7 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         hora_llegada: document.getElementById('arrival-time').value,
         adultos: parseInt(document.getElementById('adults-count').value, 10),
         ninos: parseInt(document.getElementById('children-count').value, 10),
-        tinaja: document.getElementById('hottub-ready').checked,
+        tinaja: hayTinaja() && document.getElementById('hottub-ready').checked,
         nombre: document.getElementById('guest-name').value.trim(),
         telefono: document.getElementById('guest-phone').value.trim(),
         email: document.getElementById('guest-email').value.trim(),
@@ -442,7 +472,7 @@ function mostrarConfirmacion(b) {
         fila('Cabaña:', b.cabana_nombre, 'text-bosque-900') +
         fila('Estadía:', `${fechaCL(b.checkin)} al ${fechaCL(b.checkout)} (${b.noches} noche${b.noches > 1 ? 's' : ''})`) +
         fila('Hora de llegada:', b.hora_llegada, 'text-madera-700') +
-        fila('Tinaja caliente lista:', b.tinaja ? 'Sí, solicitada' : 'No requerida') +
+        (hayTinaja() ? fila('Tinaja caliente lista:', b.tinaja ? 'Sí, solicitada' : 'No requerida') : '') +
         fila('Total estimado:', formatCLP(b.total), 'text-bosque-900 text-base');
 
     ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
@@ -452,8 +482,7 @@ function mostrarConfirmacion(b) {
 - Check-in: ${fechaCL(b.checkin)} | Check-out: ${fechaCL(b.checkout)} (${b.noches} noches)
 - Hora estimada de llegada: ${b.hora_llegada}
 - Huéspedes: ${b.adultos} adultos, ${b.ninos} niños
-- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}
-- Total estimado: ${formatCLP(b.total)}${b.notas ? '\n- Notas: ' + b.notas : ''}
+${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.notas ? '\n- Notas: ' + b.notas : ''}
 Acepto la política de uso y el contrato de reserva. Quedo atento/a a la confirmación.`;
 
     const waBtn = document.getElementById('modal-whatsapp-btn');
@@ -496,7 +525,7 @@ function renderResenas() {
     cont.innerHTML = lista.map(r => {
         const f = new Date(r.creado);
         return `
-        <div class="bg-white rounded-3xl p-6 border border-stone-200/80 flex flex-col justify-between fade-in">
+        <div data-rid="${r.id}" data-bl="Comentario de ${esc(r.nombre)}" class="bg-white rounded-3xl p-6 border border-stone-200/80 flex flex-col justify-between fade-in">
             <div>
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-2.5">
@@ -552,6 +581,9 @@ document.getElementById('review-form').addEventListener('submit', async function
 
 // ==================== INICIO ====================
 window.addEventListener('DOMContentLoaded', async () => {
+    // Guardar los textos originales antes de que nada los cambie
+    document.querySelectorAll('[data-t]').forEach(el => { el.dataset.def = el.textContent.replace(/\s+/g, ' ').trim(); });
+    document.querySelectorAll('[data-tp]').forEach(el => { el.dataset.def = el.placeholder; });
     initFechas();
     try {
         await cargarTodo();
@@ -570,6 +602,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     renderResenas();
     aplicarTextos();
     actualizarResumen();
+    document.dispatchEvent(new Event('cab:lista'));
 
     ['cabin-select', 'checkin-date', 'checkout-date', 'arrival-time', 'adults-count', 'children-count'].forEach(id => {
         document.getElementById(id).addEventListener('change', () => {

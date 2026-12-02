@@ -57,6 +57,13 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   llegada, por solicitud o por nombre; agrupadas por mes; confirmar, cancelar,
   completar, editar, nota interna, WhatsApp/correo al huésped, ver los textos que
   aceptó y exportar a CSV (Excel).
+- **Editar página (vista previa)**: abre la página en modo edición
+  (`index.html?editar`, solo con sesión de admin). Se pincha cualquier texto y
+  se escribe encima (también nombre, precio, frase, descripción y equipamiento
+  de cada cabaña, y los textos de ejemplo de los campos). Al pinchar algo,
+  abajo aparecen checks para mostrar u ocultar eso y la sección donde está.
+  "Ofrecemos tinaja" apaga la tinaja en toda la página. Nada cambia hasta
+  pulsar **Guardar**.
 - **Calendario**: una fila por cabaña y una columna por día. Pinchar una
   reserva muestra todos sus datos (y confirmar, cancelar, editar, WhatsApp…);
   pinchar un día libre crea una reserva en esa cabaña y fecha.

@@ -31,18 +31,18 @@
                         <span data-t="enc_sub" data-tl="Texto bajo el nombre" class="text-xs text-stone-500 font-medium tracking-wide">Puerto Varas • Los Lagos</span>
                     </div>
                 </a>
-                <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
+                <nav data-b="b_menu" data-bl="Menú superior" class="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
                     <a data-t="nav_cabanas" data-tl="Menú: cabañas" href="#cabanas" class="hover:text-bosque-700 transition">Nuestras Cabañas</a>
                     <a data-t="nav_ubicacion" data-tl="Menú: cómo llegar" href="#ubicacion" class="hover:text-bosque-700 transition">Cómo Llegar</a>
                     <a data-t="nav_resenas" data-tl="Menú: comentarios" href="#resenas" class="hover:text-bosque-700 transition">Comentarios</a>
                     <button data-t="nav_politicas" data-tl="Menú: políticas" type="button" onclick="abrirLegal('politica')" class="hover:text-bosque-700 transition">Políticas</button>
                 </nav>
                 <div class="flex items-center gap-2 sm:gap-3">
-                    <a id="nav-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition" title="Escríbenos por WhatsApp">
+                    <a data-b="b_enc_wa" data-bl="Botón WhatsApp (arriba)" id="nav-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition" title="Escríbenos por WhatsApp">
                         <i class="fa-brands fa-whatsapp text-emerald-600 text-base"></i>
-                        <span class="hidden sm:inline">WhatsApp</span>
+                        <span data-t="x_whatsapp_794c" class="hidden sm:inline">WhatsApp</span>
                     </a>
-                    <a href="#agendar" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-bosque-800 hover:bg-bosque-900 shadow-sm transition">
+                    <a data-b="b_enc_reservar" data-bl="Botón Reservar (arriba)" href="#agendar" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-bosque-800 hover:bg-bosque-900 shadow-sm transition">
                         <span data-t="enc_btn" data-tl="Botón reservar (arriba)">Reservar</span>
                         <i class="fa-solid fa-arrow-right text-xs"></i>
                     </a>
@@ -52,7 +52,7 @@
     </header>
 
     <!-- ==================== HERO ==================== -->
-    <section data-tg="Portada (inicio)" class="relative min-h-[78vh] flex items-center justify-center overflow-hidden">
+    <section data-b="sec_portada" data-bl="Sección Portada" data-tg="Portada (inicio)" class="relative min-h-[78vh] flex items-center justify-center overflow-hidden">
         <img id="hero-img" src="https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1920&q=80"
              alt="Cabaña en el bosque del sur de Chile"
              onerror="this.onerror=null;this.src='https://placehold.co/1920x1080/1d352c/eadcc3?text=Refugio+del+Llanquihue'"
@@ -60,7 +60,7 @@
         <div class="absolute inset-0 hero-overlay"></div>
 
         <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center text-white py-16">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-madera-100 text-xs sm:text-sm font-medium mb-6">
+            <div data-b="b_hero_chip" data-bl="Etiqueta de ubicación" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-madera-100 text-xs sm:text-sm font-medium mb-6">
                 <i class="fa-solid fa-location-dot text-madera-300"></i>
                 <span data-t="hero_ubic" data-tl="Etiqueta de ubicación">Km 14 Ruta 225, Camino a Ensenada • Puerto Varas</span>
             </div>
@@ -71,27 +71,27 @@
                 Cabañas de arquitectura patagónica equipadas con tinaja caliente privada, combustión lenta y conexión Starlink. Elige tus fechas y coordina tu reserva directamente por WhatsApp.
             </p>
             <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-                <a href="#agendar" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-madera-500 hover:bg-madera-600 text-white font-semibold text-base shadow-lg shadow-black/25 transition flex items-center justify-center gap-2">
+                <a data-b="b_hero_btn1" data-bl="Botón 1 de portada" href="#agendar" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-madera-500 hover:bg-madera-600 text-white font-semibold text-base shadow-lg shadow-black/25 transition flex items-center justify-center gap-2">
                     <i class="fa-regular fa-clock"></i><span data-t="hero_btn1" data-tl="Botón 1">Solicitar Reserva</span>
                 </a>
-                <a href="#cabanas" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-semibold text-base transition flex items-center justify-center gap-2">
+                <a data-b="b_hero_btn2" data-bl="Botón 2 de portada" href="#cabanas" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-semibold text-base transition flex items-center justify-center gap-2">
                     <span data-t="hero_btn2" data-tl="Botón 2">Explorar Cabañas</span><i class="fa-solid fa-chevron-down text-xs"></i>
                 </a>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto mt-14 pt-8 border-t border-white/20 text-left sm:text-center">
-                <div>
+            <div data-b="b_hero_datos" data-bl="Datos destacados (los 4)" class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto mt-14 pt-8 border-t border-white/20 text-left sm:text-center">
+                <div data-b="b_hero_dato1" data-bl="Dato 1 (nota)">
                     <p class="text-2xl font-serif font-bold text-madera-200" id="hero-rating">—</p>
                     <p data-t="hero_d1_txt" data-tl="Dato 1 (texto bajo la nota)" class="text-xs text-stone-300" id="hero-rating-label">Valoración Huéspedes</p>
                 </div>
-                <div>
+                <div data-b="b_hero_dato2" data-bl="Dato 2">
                     <p data-t="hero_d2" data-tl="Dato 2" class="text-2xl font-serif font-bold text-madera-200">15:00 - 22:00</p>
                     <p data-t="hero_d2_txt" data-tl="Dato 2 (texto)" class="text-xs text-stone-300">Check-in Flexible</p>
                 </div>
-                <div>
+                <div data-b="b_hero_dato3" data-bl="Dato 3" data-f="tinaja">
                     <p data-t="hero_d3" data-tl="Dato 3" class="text-2xl font-serif font-bold text-madera-200">Tinaja Privada</p>
                     <p data-t="hero_d3_txt" data-tl="Dato 3 (texto)" class="text-xs text-stone-300">Agua caliente lista</p>
                 </div>
-                <div>
+                <div data-b="b_hero_dato4" data-bl="Dato 4">
                     <p data-t="hero_d4" data-tl="Dato 4" class="text-2xl font-serif font-bold text-madera-200">Starlink</p>
                     <p data-t="hero_d4_txt" data-tl="Dato 4 (texto)" class="text-xs text-stone-300">Wi-Fi Alta Velocidad</p>
                 </div>
@@ -100,14 +100,14 @@
     </section>
 
     <!-- ==================== CABAÑAS ==================== -->
-    <section data-tg="Sección Cabañas" id="cabanas" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section data-b="sec_cabanas" data-bl="Sección Cabañas" data-tg="Sección Cabañas" id="cabanas" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
             <div>
                 <span data-t="cab_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Alojamiento Austral</span>
                 <h2 data-t="cab_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Nuestras Cabañas</h2>
                 <p data-t="cab_texto" data-tl="Texto" class="text-stone-600 mt-2 max-w-2xl">Haz clic en las fotografías para ampliar la galería o selecciona una cabaña para solicitar tu reserva.</p>
             </div>
-            <div class="flex items-center gap-2 text-xs font-medium text-bosque-800 bg-bosque-50 px-4 py-2.5 rounded-xl border border-bosque-200">
+            <div data-b="b_cab_banner" data-bl="Recuadro de la sección cabañas" class="flex items-center gap-2 text-xs font-medium text-bosque-800 bg-bosque-50 px-4 py-2.5 rounded-xl border border-bosque-200">
                 <i class="fa-solid fa-fire text-madera-600"></i>
                 <span data-t="cab_banner" data-tl="Recuadro (incluye en todas)">Todas incluyen leña seca, estacionamiento privado y ropa de cama premium</span>
             </div>
@@ -120,7 +120,7 @@
     </section>
 
     <!-- ==================== FORMULARIO DE RESERVA ==================== -->
-    <section data-tg="Sección Reserva" id="agendar" class="py-20 bg-bosque-950 text-white relative overflow-hidden">
+    <section data-b="sec_agendar" data-bl="Sección Reserva" data-tg="Sección Reserva" id="agendar" class="py-20 bg-bosque-950 text-white relative overflow-hidden">
         <div class="absolute top-0 right-0 w-96 h-96 bg-bosque-800/30 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
         <div class="absolute bottom-0 left-0 w-96 h-96 bg-madera-800/20 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2 pointer-events-none"></div>
 
@@ -142,19 +142,19 @@
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="sm:col-span-2">
-                                <label for="cabin-select" class="etiqueta">Cabaña a arrendar *</label>
+                                <label data-t="x_cabana_a_arrendar_79d9" for="cabin-select" class="etiqueta">Cabaña a arrendar *</label>
                                 <select id="cabin-select" required class="campo font-medium"></select>
                             </div>
                             <div>
-                                <label for="checkin-date" class="etiqueta">Fecha de Llegada (Check-in) *</label>
+                                <label data-t="x_fecha_de_llegada_check_dccc" for="checkin-date" class="etiqueta">Fecha de Llegada (Check-in) *</label>
                                 <input type="date" id="checkin-date" required class="campo font-medium">
                             </div>
                             <div>
-                                <label for="checkout-date" class="etiqueta">Fecha de Salida (Check-out) *</label>
+                                <label data-t="x_fecha_de_salida_check__d4be" for="checkout-date" class="etiqueta">Fecha de Salida (Check-out) *</label>
                                 <input type="date" id="checkout-date" required class="campo font-medium">
                             </div>
                         </div>
-                        <div id="blocked-dates-notice" class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                        <div data-b="b_disponibilidad" data-bl="Aviso de fechas ocupadas" id="blocked-dates-notice" class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
                             <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
                             <div id="blocked-dates-text">Cargando disponibilidad...</div>
                         </div>
@@ -166,8 +166,8 @@
                             <span data-t="res_paso2" data-tl="Paso 2">Horario Estimado de Llegada y Huéspedes</span>
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div class="sm:col-span-3">
-                                <label for="arrival-time" class="etiqueta">Hora estimada de llegada al predio *</label>
+                            <div data-b="b_hora" data-bl="Campo hora de llegada" class="sm:col-span-3">
+                                <label data-t="x_hora_estimada_de_llega_0503" for="arrival-time" class="etiqueta">Hora estimada de llegada al predio *</label>
                                 <select id="arrival-time" required class="campo font-medium">
                                     <option value="15:00 - 16:00 hrs (Check-in puntual)">15:00 - 16:00 hrs (Check-in puntual)</option>
                                     <option value="16:00 - 17:30 hrs (Tarde)" selected>16:00 - 17:30 hrs (Tarde)</option>
@@ -177,14 +177,14 @@
                                 </select>
                             </div>
                             <div>
-                                <label for="adults-count" class="etiqueta">Adultos *</label>
+                                <label data-t="x_adultos_cdb2" for="adults-count" class="etiqueta">Adultos *</label>
                                 <select id="adults-count" class="campo font-medium"></select>
                             </div>
-                            <div>
-                                <label for="children-count" class="etiqueta">Niños (0-12 años)</label>
+                            <div data-b="b_ninos" data-bl="Campo niños">
+                                <label data-t="x_ninos_0_12_anos_e2a6" for="children-count" class="etiqueta">Niños (0-12 años)</label>
                                 <select id="children-count" class="campo font-medium"></select>
                             </div>
-                            <div class="flex items-end">
+                            <div data-b="b_tinaja" data-bl="Casilla tinaja" data-f="tinaja" class="flex items-end">
                                 <label class="flex items-center gap-2.5 p-3 w-full rounded-xl border border-stone-200 bg-bosque-50/60 cursor-pointer hover:bg-bosque-50 transition">
                                     <input type="checkbox" id="hottub-ready" checked class="w-4 h-4 accent-bosque-700 rounded">
                                     <span data-t="res_tinaja" data-tl="Casilla de tinaja" class="text-xs font-semibold text-bosque-900 leading-tight">Tinaja caliente lista al llegar</span>
@@ -200,20 +200,20 @@
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="sm:col-span-2">
-                                <label for="guest-name" class="etiqueta">Nombre y Apellido *</label>
-                                <input type="text" id="guest-name" required maxlength="100" placeholder="Ej. Camila Muñoz Rojas" class="campo">
+                                <label data-t="x_nombre_y_apellido_9276" for="guest-name" class="etiqueta">Nombre y Apellido *</label>
+                                <input data-tp="ph_guest_name" type="text" id="guest-name" required maxlength="100" placeholder="Ej. Camila Muñoz Rojas" class="campo">
                             </div>
                             <div>
-                                <label for="guest-phone" class="etiqueta">Teléfono / WhatsApp *</label>
-                                <input type="tel" id="guest-phone" required maxlength="25" placeholder="+56 9 8765 4321" class="campo">
+                                <label data-t="x_telefono_whatsapp_0ae6" for="guest-phone" class="etiqueta">Teléfono / WhatsApp *</label>
+                                <input data-tp="ph_guest_phone" type="tel" id="guest-phone" required maxlength="25" placeholder="+56 9 8765 4321" class="campo">
                             </div>
                             <div>
-                                <label for="guest-email" class="etiqueta">Correo Electrónico *</label>
-                                <input type="email" id="guest-email" required maxlength="150" placeholder="camila@ejemplo.cl" class="campo">
+                                <label data-t="x_correo_electronico_db3e" for="guest-email" class="etiqueta">Correo Electrónico *</label>
+                                <input data-tp="ph_guest_email" type="email" id="guest-email" required maxlength="150" placeholder="camila@ejemplo.cl" class="campo">
                             </div>
-                            <div class="sm:col-span-2">
-                                <label for="guest-notes" class="etiqueta">Notas especiales para tu llegada (Opcional)</label>
-                                <textarea id="guest-notes" rows="2" maxlength="1000" placeholder="Ej. Viajamos desde Santiago en vuelo de las 14:30, necesitamos cuna..." class="campo"></textarea>
+                            <div data-b="b_notas" data-bl="Campo notas" class="sm:col-span-2">
+                                <label data-t="x_notas_especiales_para__2eeb" for="guest-notes" class="etiqueta">Notas especiales para tu llegada (Opcional)</label>
+                                <textarea data-tp="ph_guest_notes" id="guest-notes" rows="2" maxlength="1000" placeholder="Ej. Viajamos desde Santiago en vuelo de las 14:30, necesitamos cuna..." class="campo"></textarea>
                             </div>
                         </div>
                     </div>
@@ -222,9 +222,9 @@
                     <label class="flex items-start gap-3 p-4 rounded-2xl border border-stone-200 bg-stone-50 cursor-pointer">
                         <input type="checkbox" id="accept-terms" class="mt-0.5 w-4 h-4 accent-bosque-700 shrink-0">
                         <span class="text-xs text-stone-700 leading-relaxed">
-                            He leído y acepto la <button type="button" onclick="abrirLegal('politica')" class="font-semibold text-bosque-800 underline">Política de uso</button>
-                            y el <button type="button" onclick="abrirLegal('contrato')" class="font-semibold text-bosque-800 underline">Contrato de reserva</button>.
-                            Entiendo que la reserva queda <strong>pendiente</strong> hasta que el anfitrión la confirme por WhatsApp.
+                            <span data-t="x_he_leido_y_acepto_la_f106">He leído y acepto la</span> <button data-t="x_politica_de_uso_84cb" type="button" onclick="abrirLegal('politica')" class="font-semibold text-bosque-800 underline">Política de uso</button>
+                            <span data-t="x_y_el_2c24">y el</span> <button data-t="x_contrato_de_reserva_401c" type="button" onclick="abrirLegal('contrato')" class="font-semibold text-bosque-800 underline">Contrato de reserva</button><span data-t="x_entiendo_que_la_reserv_f3d4">.
+                            Entiendo que la reserva queda</span> <strong data-t="x_pendiente_5065">pendiente</strong> <span data-t="x_hasta_que_el_anfitrion_bde6">hasta que el anfitrión la confirme por WhatsApp.</span>
                         </span>
                     </label>
 
@@ -254,24 +254,24 @@
                         </div>
                     </div>
                     <div class="bg-bosque-950/60 rounded-2xl p-4 space-y-2.5 text-sm border border-bosque-800/80 mb-6">
-                        <div class="flex justify-between"><span class="text-stone-400">Check-in:</span><span id="summary-checkin" class="font-semibold text-white">--/--/----</span></div>
-                        <div class="flex justify-between"><span class="text-stone-400">Check-out:</span><span id="summary-checkout" class="font-semibold text-white">--/--/----</span></div>
-                        <div class="flex justify-between"><span class="text-stone-400">Hora llegada:</span><span id="summary-time" class="font-semibold text-madera-200 text-right"></span></div>
-                        <div class="flex justify-between"><span class="text-stone-400">Huéspedes:</span><span id="summary-guests" class="font-semibold text-white"></span></div>
+                        <div class="flex justify-between"><span data-t="x_check_in_7c52" class="text-stone-400">Check-in:</span><span id="summary-checkin" class="font-semibold text-white">--/--/----</span></div>
+                        <div class="flex justify-between"><span data-t="x_check_out_80f0" class="text-stone-400">Check-out:</span><span id="summary-checkout" class="font-semibold text-white">--/--/----</span></div>
+                        <div class="flex justify-between"><span data-t="x_hora_llegada_b4f3" class="text-stone-400">Hora llegada:</span><span id="summary-time" class="font-semibold text-madera-200 text-right"></span></div>
+                        <div class="flex justify-between"><span data-t="x_huespedes_61e1" class="text-stone-400">Huéspedes:</span><span id="summary-guests" class="font-semibold text-white"></span></div>
                     </div>
                     <div class="space-y-3 text-sm border-t border-bosque-800 pt-4">
                         <div class="flex justify-between text-stone-300"><span id="summary-nights-label"></span><span id="summary-subtotal" class="font-medium text-white"></span></div>
-                        <div class="flex justify-between text-stone-300"><span data-t="res_aseo" data-tl="Nombre del cargo fijo (aseo)">Aseo final y preparación leña</span><span id="summary-cleaning" class="font-medium text-white"></span></div>
-                        <div class="flex justify-between text-stone-300"><span data-t="res_extra" data-tl="Línea incluida">Primer encendido tinaja caliente</span><span data-t="res_extra_val" data-tl="Valor línea incluida" class="font-medium text-emerald-400">Incluido</span></div>
+                        <div data-b="b_res_aseo" data-bl="Línea de aseo (resumen)" class="flex justify-between text-stone-300"><span data-t="res_aseo" data-tl="Nombre del cargo fijo (aseo)">Aseo final y preparación leña</span><span id="summary-cleaning" class="font-medium text-white"></span></div>
+                        <div data-b="b_res_extra" data-bl="Línea incluida (resumen)" data-f="tinaja" class="flex justify-between text-stone-300"><span data-t="res_extra" data-tl="Línea incluida">Primer encendido tinaja caliente</span><span data-t="res_extra_val" data-tl="Valor línea incluida" class="font-medium text-emerald-400">Incluido</span></div>
                         <div class="flex justify-between items-baseline pt-4 border-t border-bosque-700">
                             <div>
-                                <span class="text-base font-bold text-white block">Total Estimado</span>
+                                <span data-t="x_total_estimado_b6da" class="text-base font-bold text-white block">Total Estimado</span>
                                 <span data-t="res_total_nota" data-tl="Nota bajo el total" class="text-xs text-stone-400">Se confirma por WhatsApp</span>
                             </div>
                             <span id="summary-total" class="text-2xl font-serif font-bold text-madera-300"></span>
                         </div>
                     </div>
-                    <div class="mt-6 flex items-center gap-3 text-xs text-stone-300 bg-bosque-800/50 p-3.5 rounded-xl">
+                    <div data-b="b_res_nota" data-bl="Nota final del resumen" class="mt-6 flex items-center gap-3 text-xs text-stone-300 bg-bosque-800/50 p-3.5 rounded-xl">
                         <i class="fa-solid fa-shield-heart text-madera-400 text-base"></i>
                         <span data-t="res_nota" data-tl="Nota final del resumen">Sin cobros en línea. Tu solicitud aparta las fechas y el anfitrión te confirma por WhatsApp.</span>
                     </div>
@@ -281,7 +281,7 @@
     </section>
 
     <!-- ==================== UBICACIÓN ==================== -->
-    <section data-tg="Sección Cómo llegar" id="ubicacion" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section data-b="sec_ubicacion" data-bl="Sección Cómo llegar" data-tg="Sección Cómo llegar" id="ubicacion" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center max-w-2xl mx-auto mb-14">
             <span data-t="ubi_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Ubicación & Acceso</span>
             <h2 data-t="ubi_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Cómo llegar al Refugio</h2>
@@ -291,38 +291,38 @@
             <div class="lg:col-span-5 flex flex-col justify-between bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-sm">
                 <div class="space-y-6">
                     <div>
-                        <h3 class="font-serif text-xl font-bold text-bosque-950 mb-2">Dirección Exacta</h3>
+                        <h3 data-t="x_direccion_exacta_fac6" class="font-serif text-xl font-bold text-bosque-950 mb-2">Dirección Exacta</h3>
                         <p class="text-sm text-stone-700 font-medium flex items-start gap-2.5">
                             <i class="fa-solid fa-map-pin text-madera-600 mt-1"></i>
                             <span id="direccion-texto"></span>
                         </p>
                     </div>
-                    <div id="gps-box" class="p-4 rounded-2xl bg-bosque-50 border border-bosque-200 flex items-center justify-between gap-3">
+                    <div data-b="b_gps" data-bl="Recuadro coordenadas GPS" id="gps-box" class="p-4 rounded-2xl bg-bosque-50 border border-bosque-200 flex items-center justify-between gap-3">
                         <div>
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-bosque-700 block">Coordenadas GPS (Waze / Maps)</span>
+                            <span data-t="x_coordenadas_gps_waze_m_338e" class="text-[11px] font-bold uppercase tracking-wider text-bosque-700 block">Coordenadas GPS (Waze / Maps)</span>
                             <code id="gps-coords" class="text-sm font-bold text-bosque-950"></code>
                         </div>
                         <button type="button" onclick="copiarTexto(document.getElementById('gps-coords').textContent, 'Coordenadas copiadas')" class="px-3.5 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
-                            <i class="fa-regular fa-copy"></i><span>Copiar</span>
+                            <i class="fa-regular fa-copy"></i><span data-t="x_copiar_fb83">Copiar</span>
                         </button>
                     </div>
-                    <div class="space-y-4 pt-2">
+                    <div data-b="b_ubi_guia" data-bl="Guía de ruta completa" class="space-y-4 pt-2">
                         <h4 data-t="ubi_guia" data-tl="Título de la guía" class="text-xs font-bold uppercase tracking-wider text-stone-400">Guía de Ruta Paso a Paso</h4>
-                        <div class="flex gap-3.5">
+                        <div data-b="b_ubi_p1" data-bl="Paso 1 de la ruta" class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
                             <div>
                                 <p data-t="ubi_p1" data-tl="Paso 1 (título)" class="text-sm font-bold text-stone-800">Salida desde Puerto Varas</p>
                                 <p data-t="ubi_p1_txt" data-tl="Paso 1 (texto)" class="text-xs text-stone-600 mt-0.5 leading-relaxed">Toma la costanera hacia el este por Ruta 225 en dirección a Ensenada / Volcán Osorno durante 13,5 km totalmente pavimentados.</p>
                             </div>
                         </div>
-                        <div class="flex gap-3.5">
+                        <div data-b="b_ubi_p2" data-bl="Paso 2 de la ruta" class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
                             <div>
                                 <p data-t="ubi_p2" data-tl="Paso 2 (título)" class="text-sm font-bold text-stone-800">Desvío Puente Río Pescado</p>
                                 <p data-t="ubi_p2_txt" data-tl="Paso 2 (texto)" class="text-xs text-stone-600 mt-0.5 leading-relaxed">500 metros pasado el puente Río Pescado, gira a mano derecha en el camino interior "Sendero Los Coihues" (letrero de madera visible).</p>
                             </div>
                         </div>
-                        <div class="flex gap-3.5">
+                        <div data-b="b_ubi_p3" data-bl="Paso 3 de la ruta" class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
                             <div>
                                 <p data-t="ubi_p3" data-tl="Paso 3 (título)" class="text-sm font-bold text-stone-800">Acceso y Portón</p>
@@ -332,18 +332,18 @@
                     </div>
                 </div>
                 <div class="mt-8 pt-5 border-t border-stone-100 flex flex-wrap gap-3">
-                    <a id="mapa-externo" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold transition">
-                        <i class="fa-brands fa-google mr-1"></i> Cómo llegar (Google Maps)
+                    <a data-b="b_btn_gmaps" data-bl="Botón Google Maps" id="mapa-externo" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold transition">
+                        <i class="fa-brands fa-google mr-1"></i> <span data-t="x_como_llegar_google_map_ae9f">Cómo llegar (Google Maps)</span>
                     </a>
-                    <a id="mapa-waze" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-semibold transition">
-                        <i class="fa-brands fa-waze mr-1"></i> Abrir en Waze
+                    <a data-b="b_btn_waze" data-bl="Botón Waze" id="mapa-waze" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-semibold transition">
+                        <i class="fa-brands fa-waze mr-1"></i> <span data-t="x_abrir_en_waze_859d">Abrir en Waze</span>
                     </a>
-                    <a id="ubicacion-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
-                        <i class="fa-brands fa-whatsapp mr-1"></i> Pedir ubicación por WhatsApp
+                    <a data-b="b_btn_wa_ubi" data-bl="Botón ubicación por WhatsApp" id="ubicacion-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                        <i class="fa-brands fa-whatsapp mr-1"></i> <span data-t="x_pedir_ubicacion_por_wh_541d">Pedir ubicación por WhatsApp</span>
                     </a>
                 </div>
             </div>
-            <div class="lg:col-span-7 rounded-3xl overflow-hidden border border-stone-200 shadow-sm min-h-[380px] relative bg-stone-100">
+            <div data-b="b_mapa" data-bl="Mapa" class="lg:col-span-7 rounded-3xl overflow-hidden border border-stone-200 shadow-sm min-h-[380px] relative bg-stone-100">
                 <iframe id="mapa-iframe" title="Mapa de ubicación" class="w-full h-full min-h-[420px] border-0" loading="lazy"></iframe>
                 <div class="absolute bottom-4 left-4 right-4 sm:right-auto bg-white/95 backdrop-blur-md px-4 py-3 rounded-2xl shadow-lg border border-stone-200 flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-bosque-800 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-house-chimney"></i></div>
@@ -357,29 +357,29 @@
     </section>
 
     <!-- ==================== RESEÑAS ==================== -->
-    <section data-tg="Sección Comentarios" id="resenas" class="py-20 bg-madera-50/70 border-t border-madera-200/60">
+    <section data-b="sec_resenas" data-bl="Sección Comentarios" data-tg="Sección Comentarios" id="resenas" class="py-20 bg-madera-50/70 border-t border-madera-200/60">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
                 <div>
                     <span data-t="rev_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Experiencias Reales</span>
                     <h2 data-t="rev_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Comentarios de Nuestros Huéspedes</h2>
                 </div>
-                <div id="rating-box" class="hidden items-center gap-4 bg-white px-5 py-3.5 rounded-2xl border border-madera-200 shadow-sm">
+                <div data-b="b_rev_nota" data-bl="Nota promedio" id="rating-box" class="hidden items-center gap-4 bg-white px-5 py-3.5 rounded-2xl border border-madera-200 shadow-sm">
                     <div class="text-3xl font-serif font-bold text-bosque-950" id="avg-rating-display">—</div>
                     <div>
                         <div class="flex text-amber-400 text-sm" id="avg-rating-stars"></div>
-                        <p class="text-xs text-stone-500 mt-0.5"><span id="reviews-count-display">0</span> comentarios publicados</p>
+                        <p class="text-xs text-stone-500 mt-0.5"><span id="reviews-count-display">0</span> <span data-t="x_comentarios_publicados_5e35">comentarios publicados</span></p>
                     </div>
                 </div>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 <div id="reviews-list" class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5"></div>
-                <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
+                <div data-b="b_rev_form" data-bl="Formulario de comentarios" class="lg:col-span-4 bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
                     <h3 data-t="rev_form_titulo" data-tl="Título del formulario" class="font-serif text-xl font-bold text-bosque-950 mb-1">¿Ya nos visitaste?</h3>
                     <p data-t="rev_form_texto" data-tl="Texto del formulario" class="text-xs text-stone-500 mb-5">Comparte tu experiencia. Se publica después de que el anfitrión la revise.</p>
                     <form id="review-form" class="space-y-4">
                         <div>
-                            <label class="etiqueta">Calificación *</label>
+                            <label data-t="x_calificacion_5544" class="etiqueta">Calificación *</label>
                             <div id="star-selector" class="flex items-center gap-1.5 text-2xl text-amber-400 cursor-pointer">
                                 <button type="button" data-star="1" class="star-btn hover:scale-110 transition" aria-label="1 estrella"><i class="fa-solid fa-star"></i></button>
                                 <button type="button" data-star="2" class="star-btn hover:scale-110 transition" aria-label="2 estrellas"><i class="fa-solid fa-star"></i></button>
@@ -390,18 +390,18 @@
                             <input type="hidden" id="review-rating" value="5">
                         </div>
                         <div>
-                            <label for="review-name" class="etiqueta">Tu Nombre *</label>
-                            <input type="text" id="review-name" required minlength="2" maxlength="80" placeholder="Ej. Felipe Valdés" class="campo">
+                            <label data-t="x_tu_nombre_1e6c" for="review-name" class="etiqueta">Tu Nombre *</label>
+                            <input data-tp="ph_review_name" type="text" id="review-name" required minlength="2" maxlength="80" placeholder="Ej. Felipe Valdés" class="campo">
                         </div>
                         <div>
-                            <label for="review-cabin" class="etiqueta">Cabaña visitada</label>
+                            <label data-t="x_cabana_visitada_867e" for="review-cabin" class="etiqueta">Cabaña visitada</label>
                             <select id="review-cabin" class="campo"></select>
                         </div>
                         <div>
-                            <label for="review-comment" class="etiqueta">Tu Comentario *</label>
-                            <textarea id="review-comment" rows="3" required minlength="5" maxlength="1500" placeholder="Cuéntanos qué tal estuvo la tinaja, la llegada y el entorno..." class="campo"></textarea>
+                            <label data-t="x_tu_comentario_cb55" for="review-comment" class="etiqueta">Tu Comentario *</label>
+                            <textarea data-tp="ph_review_comment" id="review-comment" rows="3" required minlength="5" maxlength="1500" placeholder="Cuéntanos qué tal estuvo la tinaja, la llegada y el entorno..." class="campo"></textarea>
                         </div>
-                        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-madera-600 hover:bg-madera-700 text-white text-sm font-semibold transition shadow-sm">Enviar Comentario</button>
+                        <button data-t="x_enviar_comentario_9e5d" type="submit" class="w-full py-3 px-4 rounded-xl bg-madera-600 hover:bg-madera-700 text-white text-sm font-semibold transition shadow-sm">Enviar Comentario</button>
                     </form>
                 </div>
             </div>
@@ -419,61 +419,61 @@
                         <span data-t="pie_sub" data-tl="Texto bajo el nombre" class="text-xs text-stone-400">Puerto Varas, Región de Los Lagos, Chile</span>
                     </div>
                 </div>
-                <div id="footer-links" class="flex flex-wrap justify-center gap-2"></div>
+                <div data-b="b_pie_enlaces" data-bl="Enlaces del pie" id="footer-links" class="flex flex-wrap justify-center gap-2"></div>
             </div>
             <div class="flex flex-col md:flex-row justify-between items-center gap-4 pt-6 border-t border-bosque-900 text-xs">
-                <p id="footer-contacto" class="text-center md:text-left"></p>
+                <p data-b="b_pie_contacto" data-bl="Contacto del pie" id="footer-contacto" class="text-center md:text-left"></p>
                 <div class="flex flex-wrap items-center justify-center gap-4">
-                    <button type="button" onclick="abrirLegal('politica')" class="hover:text-white transition">Política de uso</button>
-                    <button type="button" onclick="abrirLegal('contrato')" class="hover:text-white transition">Contrato de reserva</button>
-                    <a href="admin.html" class="hover:text-white transition" rel="nofollow">Administración</a>
+                    <button data-t="x_politica_de_uso_df0d" type="button" onclick="abrirLegal('politica')" class="hover:text-white transition">Política de uso</button>
+                    <button data-t="x_contrato_de_reserva_f4a4" type="button" onclick="abrirLegal('contrato')" class="hover:text-white transition">Contrato de reserva</button>
+                    <a data-t="x_administracion_2c5c" href="admin.html" class="hover:text-white transition" rel="nofollow">Administración</a>
                 </div>
             </div>
-            <p class="text-xs text-center text-stone-500">© <span id="anio"></span> <span class="js-nombre-sitio">Refugio del Llanquihue</span>. Todos los derechos reservados.</p>
+            <p class="text-xs text-center text-stone-500"><span data-t="x_txt_15bd">©</span> <span id="anio"></span> <span class="js-nombre-sitio">Refugio del Llanquihue</span><span data-t="x_todos_los_derechos_res_479f">. Todos los derechos reservados.</span></p>
         </div>
     </footer>
 
     <!-- ==================== MODAL CONFIRMACIÓN ==================== -->
-    <div id="confirmation-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+    <div data-tg="Ventana de confirmación de reserva" id="confirmation-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
         <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative fade-in my-8">
             <button type="button" onclick="cerrarModal('confirmation-modal')" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition" aria-label="Cerrar">
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <div class="text-center mb-6">
                 <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-3 text-2xl"><i class="fa-regular fa-hourglass-half"></i></div>
-                <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Solicitud recibida — pendiente de confirmación</span>
-                <h3 class="font-serif text-2xl font-bold text-bosque-950 mt-1">¡Último paso: avísanos por WhatsApp!</h3>
-                <p class="text-xs text-stone-500 mt-1">Código de reserva: <strong id="modal-booking-code" class="text-bosque-900 font-mono text-sm"></strong></p>
+                <span data-t="x_solicitud_recibida_pen_52bd" class="text-xs font-bold uppercase tracking-widest text-amber-700">Solicitud recibida — pendiente de confirmación</span>
+                <h3 data-t="x_ultimo_paso_avisanos_p_9a88" class="font-serif text-2xl font-bold text-bosque-950 mt-1">¡Último paso: avísanos por WhatsApp!</h3>
+                <p class="text-xs text-stone-500 mt-1"><span data-t="x_codigo_de_reserva_6da2">Código de reserva:</span> <strong id="modal-booking-code" class="text-bosque-900 font-mono text-sm"></strong></p>
             </div>
             <div id="modal-summary-box" class="bg-stone-50 rounded-2xl p-4 border border-stone-200 space-y-2 text-xs sm:text-sm text-stone-700 mb-6"></div>
             <div class="space-y-3">
                 <a id="modal-whatsapp-btn" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
-                    <i class="fa-brands fa-whatsapp text-lg"></i><span>Enviar Solicitud por WhatsApp al Anfitrión</span>
+                    <i class="fa-brands fa-whatsapp text-lg"></i><span data-t="x_enviar_solicitud_por_w_4567">Enviar Solicitud por WhatsApp al Anfitrión</span>
                 </a>
-                <a id="modal-email-btn" href="#" class="hidden w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm items-center justify-center gap-2 transition">
-                    <i class="fa-regular fa-envelope"></i><span>Enviar por correo</span>
+                <a data-b="b_modal_email" data-bl="Botón enviar por correo (confirmación)" id="modal-email-btn" href="#" class="hidden w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm items-center justify-center gap-2 transition">
+                    <i class="fa-regular fa-envelope"></i><span data-t="x_enviar_por_correo_318d">Enviar por correo</span>
                 </a>
                 <button type="button" onclick="copiarTexto(ultimoResumen, 'Resumen copiado al portapapeles')" class="w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm flex items-center justify-center gap-2 transition">
-                    <i class="fa-regular fa-copy"></i><span>Copiar Resumen de Reserva</span>
+                    <i class="fa-regular fa-copy"></i><span data-t="x_copiar_resumen_de_rese_4015">Copiar Resumen de Reserva</span>
                 </button>
             </div>
         </div>
     </div>
 
     <!-- ==================== MODAL TEXTOS LEGALES ==================== -->
-    <div id="legal-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div data-tg="Ventana de política y contrato" id="legal-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
         <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] shadow-2xl relative fade-in flex flex-col">
             <div class="flex items-center justify-between p-6 border-b border-stone-200">
                 <div class="flex gap-2">
-                    <button type="button" data-legal="politica" onclick="abrirLegal('politica')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Política de uso</button>
-                    <button type="button" data-legal="contrato" onclick="abrirLegal('contrato')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Contrato de reserva</button>
+                    <button data-t="x_politica_de_uso_b62a" type="button" data-legal="politica" onclick="abrirLegal('politica')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Política de uso</button>
+                    <button data-t="x_contrato_de_reserva_bb3d" type="button" data-legal="contrato" onclick="abrirLegal('contrato')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Contrato de reserva</button>
                 </div>
                 <button type="button" onclick="cerrarModal('legal-modal')" class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div id="legal-body" class="p-6 overflow-y-auto space-y-2"></div>
             <div class="p-4 border-t border-stone-200 flex items-center justify-between gap-3">
                 <span id="legal-version" class="text-[11px] text-stone-400"></span>
-                <button type="button" onclick="aceptarLegal()" class="px-4 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold">Leído, aceptar</button>
+                <button data-t="x_leido_aceptar_89ca" type="button" onclick="aceptarLegal()" class="px-4 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold">Leído, aceptar</button>
             </div>
         </div>
     </div>
@@ -496,5 +496,6 @@
     <script src="js/config.js"></script>
     <script src="js/comun.js"></script>
     <script src="js/publico.js"></script>
+    <script src="js/editor.js"></script>
 </body>
 </html>
