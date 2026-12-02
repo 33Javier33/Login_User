@@ -11,6 +11,12 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="css/cabanas.css">
+    <link rel="manifest" href="/manifest-admin.json">
+    <meta name="theme-color" content="#b2713c">
+    <link rel="apple-touch-icon" href="/icons/admin-apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Admin Cabañas">
     <style>
         .tab-btn.activo { background: #234034; color: #fff; }
         .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .85rem; border-radius: .7rem; font-size: .75rem; font-weight: 600; transition: all .15s; }
@@ -64,6 +70,8 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
+                    <button type="button" id="btn-notif" class="btn bg-white/10 hover:bg-white/20" title="Notificaciones en este dispositivo"><i class="fa-regular fa-bell"></i><span id="notif-txt" class="hidden sm:inline">Notificaciones</span><span id="notif-punto" class="w-2 h-2 rounded-full bg-stone-400"></span></button>
+                    <button type="button" data-instalar class="hidden btn bg-madera-500 hover:bg-madera-600" title="Instalar la app del admin"><i class="fa-solid fa-mobile-screen-button"></i><span class="hidden sm:inline">Instalar app</span></button>
                     <a href="index.html" target="_blank" class="btn bg-white/10 hover:bg-white/20"><i class="fa-solid fa-arrow-up-right-from-square"></i><span class="hidden sm:inline">Ver página</span></a>
                     <button id="btn-salir" class="btn bg-white/10 hover:bg-white/20"><i class="fa-solid fa-right-from-bracket"></i><span class="hidden sm:inline">Salir</span></button>
                 </div>
@@ -339,6 +347,7 @@
     <script src="js/config.js"></script>
     <script src="js/comun.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/pwa.js"></script>
     <script src="js/admin.js"></script>
 </body>
 </html>

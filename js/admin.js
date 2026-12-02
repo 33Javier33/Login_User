@@ -46,6 +46,7 @@ async function iniciarPanel(session) {
     mostrarVista('panel');
     await cargarTodo();
     escucharReservas();
+    revisarSuscripcion();
     cambiarTab(location.hash.replace('#', '') || 'reservas');
 }
 
@@ -290,6 +291,7 @@ function tarjetaReserva(r) {
             <p class="truncate"><i class="fa-regular fa-envelope w-4 text-stone-400"></i> ${esc(r.email || '—')}</p>
         </div>
         ${lineaPagos(r)}
+        ${lineaCancelacion(r)}
         ${r.abono_comprobante ? `<button class="w-full text-left text-xs rounded-lg p-2 ${r.estado === 'pendiente' ? 'bg-sky-50 border border-sky-200 text-sky-900' : 'bg-stone-50 text-stone-600'}" data-res="ver-abono" data-id="${r.id}">
             <i class="fa-solid fa-receipt mr-1"></i>${r.estado === 'pendiente' ? '<strong>Comprobante de abono recibido — revísalo</strong>' : 'Comprobante del abono'} <span class="text-stone-400">(${new Date(r.abono_comprobante_at || r.creado).toLocaleDateString('es-CL')})</span> <span class="underline">Ver</span></button>` : ''}
         ${r.notas ? `<p class="text-xs bg-stone-50 rounded-lg p-2 text-stone-700"><strong>Huésped:</strong> ${esc(r.notas)}</p>` : ''}
@@ -334,6 +336,14 @@ async function accionReserva(ev) {
             break;
         }
         case 'comprobante': verComprobante(r); break;
+        case 'devuelto': {
+            if (!confirm(`¿Confirmas que ya le devolviste el abono de ${formatCLP(r.abono_pagado)} a ${r.nombre}?`)) break;
+            const { data, error } = await cabDb.from('cab_reservas').update({ abono_devuelto: true }).eq('id', r.id).select().single();
+            if (error) { showToast(msgError(error), 'error'); break; }
+            Object.assign(r, data); renderTodo(true); showToast('Abono marcado como devuelto');
+            if (enModal) verReserva(r.id);
+            break;
+        }
         case 'enviar-comprobante': await enviarComprobante(r); break;
         case 'cancelar': dialogoCancelar(r); break;
         case 'ver-abono': verArchivoAbono(r); break;
@@ -388,11 +398,14 @@ function mensajeHuesped(r) {
         case 'confirmada':
             return `Hola ${r.nombre}! Te escribimos de ${sitio}. Tu reserva ${r.codigo} está CONFIRMADA: ${base}. Total: ${formatCLP(r.total)}.` +
                 (r.abono_pagado ? ` Recibimos tu abono de ${formatCLP(r.abono_pagado)}; el saldo de ${formatCLP(saldoDe(r))} se paga al terminar la estadía.` : '') +
-                ` Hora de llegada informada: ${r.hora_llegada}.${r.email ? ' Te enviamos el comprobante a tu correo.' : ''} ¡Te esperamos!`;
+                ` Hora de llegada informada: ${r.hora_llegada}.${r.email ? ' Te enviamos el comprobante a tu correo.' : ''}` +
+                ` Recuerda: si necesitas cancelar, avísanos con 24 horas o más de anticipación para que te devolvamos el abono. ¡Te esperamos!`;
         case 'cancelada':
-            return `Hola ${r.nombre}, te escribimos de ${sitio}. Lamentamos informarte que tu reserva ${r.codigo} (${base}) fue CANCELADA.` +
+            return `Hola ${r.nombre}, te escribimos de ${sitio}. ${r.cancelada_por === 'cliente' ? 'Recibimos tu cancelación de la reserva' : 'Lamentamos informarte que tu reserva'} ${r.codigo} (${base}) ${r.cancelada_por === 'cliente' ? '' : 'fue CANCELADA'}.` +
                 (r.motivo_cancelacion ? ` Motivo: ${r.motivo_cancelacion}.` : '') +
-                (r.abono_pagado ? ` Sobre tu abono de ${formatCLP(r.abono_pagado)}, te contactaremos para coordinar.` : '') +
+                (r.abono_pagado ? (r.reembolso_corresponde === false
+                    ? ` Como la cancelación fue con menos de 24 horas de anticipación, según el contrato el abono de ${formatCLP(r.abono_pagado)} no se devuelve.`
+                    : ` Te devolveremos tu abono de ${formatCLP(r.abono_pagado)}; por favor envíanos tus datos de transferencia.`) : '') +
                 ` Si tienes dudas, responde este mensaje.`;
         case 'completada':
             return `Hola ${r.nombre}! Gracias por alojarte en ${sitio}. Nos encantaría que dejaras tu comentario en nuestra página. ¡Vuelve pronto!`;
@@ -1226,6 +1239,21 @@ function pctAbono() { const p = Number((A.ajustes || {}).abono_pct); return isFi
 function abonoDe(r) { return r.abono_pagado || r.abono_monto || 0; }
 function saldoDe(r) { return Math.max((r.total || 0) - abonoDe(r), 0); }
 
+function lineaCancelacion(r) {
+    if (r.estado !== 'cancelada' || !r.cancelada_por) return '';
+    const quien = r.cancelada_por === 'cliente' ? 'Cancelada <strong>por el cliente</strong>' : 'Cancelada por ti';
+    const cuando = r.cancelada_at ? ' el ' + new Date(r.cancelada_at).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    let abono = '';
+    if (r.abono_pagado) {
+        if (r.reembolso_corresponde === false) abono = `<p class="mt-1 font-semibold text-red-800">Avisó con menos de 24 h: el abono de ${formatCLP(r.abono_pagado)} <u>NO se devuelve</u>.</p>`;
+        else if (r.abono_devuelto) abono = `<p class="mt-1 font-semibold text-emerald-700"><i class="fa-solid fa-check"></i> Abono de ${formatCLP(r.abono_pagado)} devuelto.</p>`;
+        else abono = `<p class="mt-1 font-semibold text-amber-800">Corresponde DEVOLVER el abono de ${formatCLP(r.abono_pagado)}.
+            <button class="btn btn-s !py-1 !px-2 ml-1" data-res="devuelto" data-id="${r.id}"><i class="fa-solid fa-check"></i>Ya lo devolví</button></p>`;
+    }
+    return `<div class="text-xs rounded-lg p-2 bg-red-50 border border-red-100 text-red-900">
+        <p><i class="fa-solid fa-ban mr-1"></i>${quien}${cuando}.${r.motivo_cancelacion ? ' Motivo: “' + esc(r.motivo_cancelacion) + '”' : ''}</p>${abono}</div>`;
+}
+
 function lineaPagos(r) {
     if (!r.abono_monto && !r.abono_pagado) return '';
     const ab = r.abono_pagado
@@ -1415,7 +1443,8 @@ function dialogoCancelar(r) {
         const w = conWa ? reservarVentana() : null;     // en el mismo clic
         const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cancelando…';
-        const { data, error } = await cabDb.from('cab_reservas').update({ estado: 'cancelada', motivo_cancelacion: f.motivo.value.trim() }).eq('id', r.id).select().single();
+        const { data, error } = await cabDb.from('cab_reservas').update({ estado: 'cancelada', motivo_cancelacion: f.motivo.value.trim(), cancelada_por: 'admin',
+                     cancelada_at: new Date().toISOString(), reembolso_corresponde: r.abono_pagado ? true : null }).eq('id', r.id).select().single();
         if (error) { if (w) w.close(); btn.disabled = false; return showToast(/motivo_cancelacion/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql.' : msgError(error), 'error'); }
         Object.assign(r, data);
         cerrarModal(); renderTodo();
@@ -1457,6 +1486,8 @@ function comprobanteHTML(r) {
     </table>
     ${aj.direccion ? `<p style="font-size:13px;color:#44403c;margin:18px 0 4px"><strong>Dirección:</strong> ${esc(aj.direccion)}</p>` : ''}
     ${gps ? `<p style="margin:4px 0 0"><a href="${gps}" style="color:#34644e;font-size:13px;font-weight:700">Cómo llegar (Google Maps)</a></p>` : ''}
+    ${r.estado === 'cancelada' && r.abono_pagado ? `<p style="font-size:13px;margin:14px 0 0;padding:10px;border-radius:10px;${r.reembolso_corresponde === false ? 'background:#fee2e2;color:#991b1b">Cancelación con menos de 24 horas de anticipación: según el contrato, el abono de ' + formatCLP(r.abono_pagado) + ' no se devuelve.' : 'background:#d1fae5;color:#065f46">Te devolveremos el abono de ' + formatCLP(r.abono_pagado) + '.'}</p>` : ''}
+    ${r.estado !== 'cancelada' ? `<p style="font-size:12px;color:#92400e;background:#fef3c7;padding:10px;border-radius:10px;margin:16px 0 0"><strong>Cancelaciones:</strong> avisando con 24 horas o más antes de la llegada (check-in 15:00) se devuelve el abono. Con menos de 24 horas, o el mismo día, el abono no se devuelve.</p>` : ''}
     <p style="font-size:12px;color:#78716c;margin:18px 0 0">Al reservar aceptaste la política de uso y el contrato de reserva.
       ${wa ? `Cualquier consulta, escríbenos por WhatsApp: <a href="https://wa.me/${wa}" style="color:#34644e">+${wa}</a>.` : ''}
       ${aj.email ? `Correo: ${esc(aj.email)}.` : ''}</p>
@@ -1579,6 +1610,121 @@ async function enviarComprobante(r) {
     renderTodo();
     showToast(`Comprobante enviado a ${r.email}`);
 }
+
+// ============================================================
+// NOTIFICACIONES (push) EN ESTE DISPOSITIVO
+// ============================================================
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function asegurarLlavesPush() {
+    const url = location.origin + '/api/notificar';
+    let cambios = {};
+    if (!A.privado.vapid_publica || !A.privado.vapid_privada) {
+        // Par de llaves VAPID generado aquí mismo; la privada queda solo en la base (cab_privado)
+        const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        cambios.vapid_publica = b64u(await crypto.subtle.exportKey('raw', k.publicKey));
+        cambios.vapid_privada = (await crypto.subtle.exportKey('jwk', k.privateKey)).d;
+    }
+    if (A.privado.push_url !== url) cambios.push_url = url;
+    if (Object.keys(cambios).length) {
+        const { data, error } = await cabDb.from('cab_privado').update(cambios).eq('id', 1).select().single();
+        if (error) throw new Error(/vapid|push_/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error));
+        A.privado = data;
+    }
+}
+
+async function guardarSuscripcionAdmin() {
+    await asegurarLlavesPush();
+    const sub = await PWA.suscribir(A.privado.vapid_publica);
+    const { error } = await cabDb.from('cab_push_subs').upsert({
+        endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, rol: 'admin', reserva_id: null, dispositivo: sub.dispositivo || ''
+    });
+    if (error) throw error;
+    localStorage.setItem('cab-notif-endpoint', sub.endpoint);
+    return sub;
+}
+
+async function probarNotificacion() {
+    const r = await fetch('/api/notificar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: A.privado.push_token, rol: 'admin', titulo: '🔔 Notificación de prueba',
+                               cuerpo: '¡Funciona! Así te avisaremos de cada reserva, comprobante y cancelación.', url: '/admin.html#reservas', tag: 'prueba' })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error === 'no autorizado' ? 'Falta actualizar la base (cabanas_setup.sql).' : 'No se pudo enviar la prueba' + (j.error ? ': ' + j.error : '.'));
+    return j;
+}
+
+function pintarBotonNotif() {
+    const est = PWA.estado();
+    const activo = est === 'permitido' && localStorage.getItem('cab-notif-endpoint');
+    $('notif-punto').className = 'w-2 h-2 rounded-full ' + (activo ? 'bg-emerald-400' : est === 'bloqueado' ? 'bg-red-500' : 'bg-amber-400');
+    $('notif-txt').textContent = activo ? 'Notificaciones activas' : 'Activar notificaciones';
+}
+
+async function dialogoNotificaciones() {
+    const est = PWA.estado();
+    const { data: subs } = await cabDb.from('cab_push_subs').select('endpoint,dispositivo,creado').eq('rol', 'admin').order('creado');
+    const mio = localStorage.getItem('cab-notif-endpoint');
+    const lista = (subs || []).map(x => `<li class="flex items-center justify-between gap-2 py-1.5 border-b border-stone-100">
+        <span><i class="fa-solid ${/android|iphone/i.test(x.dispositivo) ? 'fa-mobile-screen' : 'fa-display'} mr-1 text-stone-400"></i>${esc(x.dispositivo || 'Dispositivo')}
+        ${x.endpoint === mio ? '<span class="chip est-confirmada ml-1">este</span>' : ''} <span class="text-[11px] text-stone-400">desde ${new Date(x.creado).toLocaleDateString('es-CL')}</span></span>
+        <button class="btn btn-d !py-1 !px-2" data-quitar-sub="${esc(x.endpoint)}" title="Dejar de avisar a este dispositivo"><i class="fa-solid fa-xmark"></i></button></li>`).join('');
+    const avisoEstado = {
+        'instalar-ios': '<p class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">En iPhone/iPad primero <strong>instala la app del admin</strong> (botón "Instalar app") y ábrela desde el ícono; desde ahí activa las notificaciones.</p>',
+        'no-soportado': '<p class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900">Este navegador no permite notificaciones. Usa Chrome, Edge, Firefox o Safari actualizado.</p>',
+        'bloqueado': '<p class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900">Las notificaciones están <strong>bloqueadas</strong> para este sitio. Actívalas en los ajustes del navegador (ícono del candado junto a la dirección → Notificaciones → Permitir) y vuelve a intentar.</p>'
+    }[est] || '';
+    abrirModal('Notificaciones', `
+        <div class="space-y-4 text-sm">
+            <p>Te avisamos al instante en este dispositivo cuando un cliente:</p>
+            <ul class="text-sm space-y-1 pl-1">
+                <li><i class="fa-regular fa-calendar-plus text-bosque-700 w-5"></i>envía una <strong>solicitud de reserva</strong></li>
+                <li><i class="fa-solid fa-receipt text-bosque-700 w-5"></i>sube el <strong>comprobante del abono</strong></li>
+                <li><i class="fa-solid fa-ban text-red-600 w-5"></i><strong>cancela</strong> su reserva (y si corresponde devolver el abono)</li>
+            </ul>
+            ${avisoEstado}
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="notif-activar" class="btn btn-p !py-2.5" ${['no-soportado', 'bloqueado'].includes(est) ? 'disabled' : ''}><i class="fa-regular fa-bell"></i>Activar en este dispositivo</button>
+                <button type="button" id="notif-probar" class="btn btn-s !py-2.5" ${(subs || []).length ? '' : 'disabled'}><i class="fa-regular fa-paper-plane"></i>Enviar notificación de prueba</button>
+                <button type="button" data-instalar class="hidden btn btn-s !py-2.5"><i class="fa-solid fa-mobile-screen-button"></i>Instalar app</button>
+            </div>
+            <div><p class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-1">Dispositivos que reciben avisos</p>
+                <ul class="text-sm">${lista || '<li class="text-stone-500 text-xs">Ninguno todavía.</li>'}</ul></div>
+            <p class="text-xs text-stone-500">Actívalo en cada teléfono o computador donde quieras recibir avisos. En el teléfono, mejor instala la app del admin primero.
+               Si además conectaste el correo automático, también te llega un correo con cada aviso (respaldo).</p>
+        </div>`);
+    PWA.pintarBotones();
+    $('notif-activar').addEventListener('click', e => guardando(e.currentTarget, async () => {
+        await guardarSuscripcionAdmin();
+        pintarBotonNotif();
+        try { const j = await probarNotificacion(); showToast(`Activado. Te enviamos una notificación de prueba (${j.enviados} dispositivo${j.enviados === 1 ? '' : 's'}).`); }
+        catch (err) { showToast('Activado, pero la prueba falló: ' + msgError(err), 'warning'); }
+        setTimeout(dialogoNotificaciones, 1700);
+        return true;
+    }, 'Activado'));
+    $('notif-probar').addEventListener('click', e => guardando(e.currentTarget, async () => {
+        const j = await probarNotificacion();
+        showToast(`Prueba enviada a ${j.enviados} de ${j.total} dispositivo(s).`);
+        return true;
+    }, 'Enviada'));
+    $('modal-cuerpo').querySelectorAll('[data-quitar-sub]').forEach(b => b.addEventListener('click', async () => {
+        const { error } = await cabDb.from('cab_push_subs').delete().eq('endpoint', b.dataset.quitarSub);
+        if (error) return showToast(msgError(error), 'error');
+        if (b.dataset.quitarSub === localStorage.getItem('cab-notif-endpoint')) localStorage.removeItem('cab-notif-endpoint');
+        pintarBotonNotif(); dialogoNotificaciones();
+    }));
+}
+$('btn-notif').addEventListener('click', dialogoNotificaciones);
+
+// Mantener viva la suscripción de este dispositivo (si ya se había activado)
+async function revisarSuscripcion() {
+    pintarBotonNotif();
+    if (PWA.estado() !== 'permitido' || !localStorage.getItem('cab-notif-endpoint')) return;
+    try { await guardarSuscripcionAdmin(); } catch (e) { /* se reintenta en la próxima visita */ }
+    pintarBotonNotif();
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tipo === 'resuscribir') revisarSuscripcion(); });
 
 // ============================================================
 // RESEÑAS

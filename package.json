@@ -1,0 +1,8 @@
+{
+  "name": "cabanas-refugio",
+  "private": true,
+  "description": "Página de cabañas + administrador. La única dependencia es para enviar notificaciones push (api/notificar.js).",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}

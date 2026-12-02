@@ -73,6 +73,21 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   desde el Gmail del admin (Google Apps Script, gratis, 100 correos/día). Se
   conecta una vez en *Contacto y textos → Correo automático*. Cada reserva
   tiene botón para ver/imprimir el comprobante y para reenviarlo.
+- **App instalable** (teléfono / computador): `manifest.json` (visitantes) y
+  `manifest-admin.json` (admin), `sw.js`, íconos en `icons/`. Botón "Instalar
+  app" en la página y en el admin (en iPhone: Safari → Compartir → Agregar a
+  pantalla de inicio).
+- **Notificaciones push** al admin cuando un cliente envía una reserva, sube
+  el comprobante o cancela; y al cliente cuando se confirma o cancela su
+  reserva. Las envía la base sola (trigger + `pg_net`) a la función de Vercel
+  `api/notificar.js` (librería `web-push`). Las llaves VAPID se generan en el
+  admin y viven solo en `cab_privado`. Se activan en el admin con el botón de
+  la campana, en cada dispositivo. Respaldo: correo al admin si está conectado.
+- **Cancelación por el cliente** ("Gestiona tu reserva" en la página): con
+  24 h o más antes del check-in (15:00) se devuelve el abono; con menos, o el
+  mismo día, no. La regla está en el contrato, la política, el formulario,
+  el comprobante y los mensajes; el admin ve si corresponde devolver y marca
+  "Ya lo devolví".
 - **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
   eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
   muestra todos sus datos; pinchar un día libre crea una reserva ese día.

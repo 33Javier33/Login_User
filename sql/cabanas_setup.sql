@@ -149,6 +149,11 @@ alter table public.cab_reservas add column if not exists comprobante_enviado_at 
 alter table public.cab_reservas add column if not exists abono_comprobante    text not null default '';
 alter table public.cab_reservas add column if not exists abono_comprobante_at timestamptz;
 alter table public.cab_reservas add column if not exists motivo_cancelacion   text not null default '';
+-- Cancelación: quién canceló, cuándo, y si corresponde devolver el abono (regla de 24 h)
+alter table public.cab_reservas add column if not exists cancelada_por         text not null default '';
+alter table public.cab_reservas add column if not exists cancelada_at          timestamptz;
+alter table public.cab_reservas add column if not exists reembolso_corresponde boolean;
+alter table public.cab_reservas add column if not exists abono_devuelto        boolean not null default false;
 
 -- Datos privados del admin (servicio de correo). Nadie más los puede leer.
 create table if not exists public.cab_privado (
@@ -460,7 +465,10 @@ Los comentarios que publiques se revisan antes de mostrarse. Nos reservamos el d
 El sitio incluye enlaces a otras plataformas donde también publicamos nuestras cabañas. Cada una tiene sus propias condiciones y precios.
 
 ## 6. Contacto
-Toda la coordinación se realiza por WhatsApp ({whatsapp}) o correo ({email}).$pol$,
+Toda la coordinación se realiza por WhatsApp ({whatsapp}) o correo ({email}).
+
+## 7. Cancelaciones y abono
+Cancelando con 24 horas o más antes de la llegada (check-in 15:00), se devuelve el abono completo. Con menos de 24 horas, o el mismo día, el abono no se devuelve. El detalle está en el Contrato de reserva.$pol$,
 $con$## Contrato de arriendo temporal de cabaña
 Entre {nombre_sitio} (el "Anfitrión") y la persona que solicita la reserva (el "Huésped").
 
@@ -476,8 +484,13 @@ Check-in desde las 15:00 hrs. Check-out hasta las 11:00 hrs. El horario de llega
 ## 4. Capacidad
 No se puede superar la capacidad máxima de la cabaña. Las visitas deben ser informadas al Anfitrión.
 
-## 5. Cancelaciones
-Las condiciones de cancelación y devolución de abonos se informan al confirmar la reserva por WhatsApp.
+## 5. Abono, cancelación y devolución del abono
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
+Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
+Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
+Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
+Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
 
 ## 6. Cuidado de la cabaña
 El Huésped se compromete a usar la cabaña, la tinaja y el equipamiento con cuidado, y responde por los daños causados durante su estadía. No se permite fumar dentro de la cabaña ni hacer fuego fuera de los lugares habilitados.
@@ -524,6 +537,252 @@ as $$
 $$;
 revoke all on function public.cab_correo_autorizado(text) from public;
 grant execute on function public.cab_correo_autorizado(text) to anon, authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- REGLA DE CANCELACIÓN (24 horas)
+-- Se devuelve el abono si se avisa al menos 24 h antes del check-in (15:00
+-- hora de Chile del día de llegada). Si no, el abono no se devuelve.
+-- ═══════════════════════════════════════════════════════════════════════
+create or replace function public.cab_limite_reembolso(p_checkin date)
+returns timestamptz language sql immutable as $$
+    select ((p_checkin + time '15:00') at time zone 'America/Santiago') - interval '24 hours';
+$$;
+
+-- El cliente consulta qué pasaría si cancela (no cambia nada)
+create or replace function public.cab_consultar_cancelacion(p_codigo text, p_telefono text)
+returns table (codigo text, nombre text, cabana_nombre text, checkin date, checkout date, estado text,
+               abono_pagado int, abono_monto int, reembolsa boolean, limite timestamptz)
+language sql stable security definer set search_path = public as $$
+    select r.codigo, split_part(r.nombre, ' ', 1), r.cabana_nombre, r.checkin, r.checkout, r.estado,
+           r.abono_pagado, r.abono_monto, now() <= public.cab_limite_reembolso(r.checkin), public.cab_limite_reembolso(r.checkin)
+      from public.cab_reservas r
+     where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
+       and length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g')) >= 8
+       and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8);
+$$;
+revoke all on function public.cab_consultar_cancelacion(text, text) from public;
+grant execute on function public.cab_consultar_cancelacion(text, text) to anon, authenticated;
+
+-- El cliente cancela su reserva
+create or replace function public.cab_cancelar_cliente(p_codigo text, p_telefono text, p_motivo text)
+returns table (reembolsa boolean, abono int)
+language plpgsql security definer set search_path = public as $$
+declare r public.cab_reservas%rowtype; v_reemb boolean;
+begin
+    select * into r from public.cab_reservas x
+     where upper(x.codigo) = upper(btrim(coalesce(p_codigo, '')))
+       and length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g')) >= 8
+       and right(regexp_replace(x.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8)
+     for update;
+    if not found then raise exception 'No encontramos una reserva con ese código y teléfono.'; end if;
+    if r.estado = 'cancelada' then raise exception 'Esta reserva ya estaba cancelada.'; end if;
+    if r.estado = 'completada' or r.checkout <= (now() at time zone 'America/Santiago')::date then
+        raise exception 'Esta estadía ya terminó. Escríbenos por WhatsApp.';
+    end if;
+    v_reemb := now() <= public.cab_limite_reembolso(r.checkin);
+    update public.cab_reservas
+       set estado = 'cancelada', cancelada_por = 'cliente', cancelada_at = now(),
+           reembolso_corresponde = case when coalesce(r.abono_pagado, 0) > 0 then v_reemb else null end,
+           motivo_cancelacion = left(btrim(coalesce(p_motivo, '')), 300)
+     where id = r.id;
+    return query select v_reemb, coalesce(r.abono_pagado, 0);
+end;
+$$;
+revoke all on function public.cab_cancelar_cliente(text, text, text) from public;
+grant execute on function public.cab_cancelar_cliente(text, text, text) to anon, authenticated;
+
+-- Agregar la regla a los textos YA guardados (una sola vez; no duplica)
+update public.cab_ajustes
+   set contrato_reserva = case
+         when contrato_reserva like '%## 5. Cancelaciones' || E'\n' || 'Las condiciones de cancelación y devolución de abonos se informan al confirmar la reserva por WhatsApp.%'
+           then replace(contrato_reserva,
+                '## 5. Cancelaciones' || E'\n' || 'Las condiciones de cancelación y devolución de abonos se informan al confirmar la reserva por WhatsApp.',
+                $c$## 5. Abono, cancelación y devolución del abono
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
+Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
+Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
+Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
+Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.$c$)
+         else contrato_reserva || E'\n\n' || $c$## 5. Abono, cancelación y devolución del abono
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
+Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
+Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
+Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
+Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.$c$ end
+ where id = 1 and contrato_reserva not like '%Abono, cancelación y devolución del abono%';
+update public.cab_ajustes
+   set politica_uso = politica_uso || E'\n\n' || $c$## 7. Cancelaciones y abono
+Cancelando con 24 horas o más antes de la llegada (check-in 15:00), se devuelve el abono completo. Con menos de 24 horas, o el mismo día, el abono no se devuelve. El detalle está en el Contrato de reserva.$c$
+ where id = 1 and politica_uso not like '%Cancelaciones y abono%';
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- NOTIFICACIONES (al teléfono / computador del admin, y al cliente)
+-- La base avisa sola (trigger + pg_net) a la función de Vercel /api/notificar,
+-- que envía la notificación push. Las llaves viven SOLO aquí (cab_privado).
+-- ═══════════════════════════════════════════════════════════════════════
+do $$ begin
+    create extension if not exists pg_net;
+exception when others then raise notice 'pg_net no disponible: actívalo en Database → Extensions';
+end $$;
+
+alter table public.cab_privado add column if not exists vapid_publica text not null default '';
+alter table public.cab_privado add column if not exists vapid_privada text not null default '';
+alter table public.cab_privado add column if not exists push_url      text not null default '';
+alter table public.cab_privado add column if not exists push_token    text not null default '';
+update public.cab_privado
+   set push_token = replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')
+ where push_token = '';
+
+create table if not exists public.cab_push_subs (
+    endpoint    text primary key,
+    p256dh      text not null,
+    auth        text not null,
+    rol         text not null default 'admin' check (rol in ('admin', 'cliente')),
+    reserva_id  uuid references public.cab_reservas(id) on delete cascade,
+    dispositivo text not null default '',
+    creado      timestamptz not null default now()
+);
+alter table public.cab_push_subs enable row level security;
+drop policy if exists cab_push_subs_admin on public.cab_push_subs;
+create policy cab_push_subs_admin on public.cab_push_subs for all to authenticated
+    using (public.cab_es_admin()) with check (public.cab_es_admin());
+
+-- Llave pública (la necesita el navegador para suscribirse)
+create or replace function public.cab_push_clave_publica()
+returns text language sql stable security definer set search_path = public as $$
+    select vapid_publica from public.cab_privado where id = 1;
+$$;
+grant execute on function public.cab_push_clave_publica() to anon, authenticated;
+
+-- El cliente activa avisos de SU reserva
+create or replace function public.cab_push_cliente(p_codigo text, p_telefono text, p_sub jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+    select r.id into v_id from public.cab_reservas r
+     where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
+       and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8);
+    if v_id is null then raise exception 'Reserva no encontrada.'; end if;
+    if coalesce(p_sub->>'endpoint', '') !~ '^https://' then raise exception 'Suscripción no válida.'; end if;
+    insert into public.cab_push_subs (endpoint, p256dh, auth, rol, reserva_id, dispositivo)
+    values (p_sub->>'endpoint', p_sub->'keys'->>'p256dh', p_sub->'keys'->>'auth', 'cliente', v_id, left(coalesce(p_sub->>'dispositivo', ''), 120))
+    on conflict (endpoint) do update set reserva_id = excluded.reserva_id, rol = 'cliente', p256dh = excluded.p256dh, auth = excluded.auth;
+    return true;
+end;
+$$;
+revoke all on function public.cab_push_cliente(text, text, jsonb) from public;
+grant execute on function public.cab_push_cliente(text, text, jsonb) to anon, authenticated;
+
+-- Solo la función de Vercel (con el token que le manda la base) obtiene llaves y destinatarios
+create or replace function public.cab_push_datos(p_token text, p_rol text, p_reserva uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v public.cab_privado%rowtype;
+begin
+    select * into v from public.cab_privado where id = 1;
+    if coalesce(p_token, '') = '' or p_token is distinct from v.push_token then raise exception 'token'; end if;
+    return jsonb_build_object(
+        'publica', v.vapid_publica, 'privada', v.vapid_privada,
+        'contacto', coalesce((select email from public.cab_admins order by creado limit 1), ''),
+        'subs', coalesce((select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth))
+                            from public.cab_push_subs s
+                           where s.rol = coalesce(p_rol, 'admin')
+                             and (p_rol is distinct from 'cliente' or s.reserva_id = p_reserva)), '[]'::jsonb));
+end;
+$$;
+grant execute on function public.cab_push_datos(text, text, uuid) to anon, authenticated;
+
+create or replace function public.cab_push_borrar(p_token text, p_endpoint text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+    if coalesce(p_token, '') = '' or p_token is distinct from (select push_token from public.cab_privado where id = 1) then raise exception 'token'; end if;
+    delete from public.cab_push_subs where endpoint = p_endpoint;
+end;
+$$;
+grant execute on function public.cab_push_borrar(text, text) to anon, authenticated;
+
+-- Envía el aviso (push y, si está conectado, correo al admin). Nunca bloquea la reserva.
+create or replace function public.cab_enviar_aviso(p_rol text, p_reserva uuid, p_titulo text, p_cuerpo text, p_url text, p_tag text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v public.cab_privado%rowtype; v_sitio text; v_para text;
+begin
+    select * into v from public.cab_privado where id = 1;
+    if v.push_url like 'https://%' and v.vapid_privada <> '' then
+        perform net.http_post(
+            url := v.push_url,
+            body := jsonb_build_object('token', v.push_token, 'rol', p_rol, 'reserva_id', p_reserva,
+                                       'titulo', p_titulo, 'cuerpo', p_cuerpo, 'url', p_url, 'tag', p_tag),
+            headers := '{"Content-Type": "application/json"}'::jsonb,
+            timeout_milliseconds := 10000);
+    end if;
+    -- Respaldo por correo para el admin (si el correo automático está conectado)
+    if p_rol = 'admin' and v.correo_url like 'https://%' and v.correo_clave <> '' then
+        v_sitio := regexp_replace(v.push_url, '/api/notificar$', '');
+        v_para := coalesce((select email from public.cab_admins order by creado limit 1), '');
+        if v_para <> '' then
+            perform net.http_post(
+                url := v.correo_url,
+                body := jsonb_build_object('clave', v.correo_clave, 'para', v_para, 'asunto', '🔔 ' || p_titulo,
+                        'nombre', 'Aviso de reservas',
+                        'html', '<div style="font-family:Arial;padding:16px"><h2 style="color:#1d352c;margin:0 0 8px">' || p_titulo || '</h2><p style="font-size:15px">' || p_cuerpo || '</p>'
+                                || case when v_sitio like 'https://%' then '<p><a href="' || v_sitio || p_url || '" style="color:#34644e;font-weight:bold">Abrir el administrador</a></p>' else '' end || '</div>'),
+                headers := '{"Content-Type": "text/plain"}'::jsonb,
+                timeout_milliseconds := 10000);
+        end if;
+    end if;
+exception when others then
+    raise notice 'aviso no enviado: %', sqlerrm;
+end;
+$$;
+revoke all on function public.cab_enviar_aviso(text, uuid, text, text, text, text) from public, anon, authenticated;
+
+create or replace function public.cab_trg_avisos()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+    v_clp   text;
+    v_fecha text;
+begin
+    v_clp   := '$' || replace(to_char(new.total, 'FM999,999,999'), ',', '.');
+    v_fecha := to_char(new.checkin, 'DD/MM') || ' al ' || to_char(new.checkout, 'DD/MM');
+    if tg_op = 'INSERT' then
+        if new.origen = 'web' then
+            perform public.cab_enviar_aviso('admin', null, 'Nueva solicitud de reserva',
+                new.nombre || ' · ' || new.cabana_nombre || ' · ' || v_fecha || ' · ' || v_clp,
+                '/admin.html#reservas', 'res-' || new.codigo);
+        end if;
+        return new;
+    end if;
+    -- Comprobante de abono subido por el cliente
+    if new.abono_comprobante <> '' and new.abono_comprobante is distinct from old.abono_comprobante and auth.uid() is null then
+        perform public.cab_enviar_aviso('admin', null, 'Comprobante de abono recibido',
+            new.nombre || ' (' || new.codigo || ') subió el comprobante. Revísalo para confirmar.',
+            '/admin.html#reservas', 'abono-' || new.codigo);
+    end if;
+    if new.estado is distinct from old.estado then
+        if new.estado = 'cancelada' and new.cancelada_por = 'cliente' then
+            perform public.cab_enviar_aviso('admin', null, 'El cliente CANCELÓ su reserva',
+                new.nombre || ' · ' || new.cabana_nombre || ' · ' || v_fecha ||
+                case when new.reembolso_corresponde is true then ' · Avisó con 24 h o más: corresponde DEVOLVER el abono.'
+                     when new.reembolso_corresponde is false then ' · Avisó con menos de 24 h: el abono NO se devuelve.'
+                     else '' end,
+                '/admin.html#reservas', 'canc-' || new.codigo);
+        elsif new.estado = 'confirmada' then
+            perform public.cab_enviar_aviso('cliente', new.id, '¡Tu reserva está confirmada!',
+                new.cabana_nombre || ' · ' || v_fecha || '. Te enviamos el comprobante. ¡Te esperamos!', '/', 'tu-' || new.codigo);
+        elsif new.estado = 'cancelada' then
+            perform public.cab_enviar_aviso('cliente', new.id, 'Tu reserva fue cancelada',
+                new.cabana_nombre || ' · ' || v_fecha || '. Te contactaremos por WhatsApp.', '/', 'tu-' || new.codigo);
+        end if;
+    end if;
+    return new;
+exception when others then
+    return new;   -- un aviso fallido jamás impide guardar la reserva
+end;
+$$;
+drop trigger if exists cab_reservas_avisos on public.cab_reservas;
+create trigger cab_reservas_avisos after insert or update on public.cab_reservas
+    for each row execute function public.cab_trg_avisos();
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso

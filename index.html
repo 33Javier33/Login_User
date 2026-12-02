@@ -20,6 +20,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="css/cabanas.css">
+    <!-- App instalable -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#1d352c">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Cabañas">
 </head>
 <body class="antialiased selection:bg-bosque-700 selection:text-white">
 
@@ -49,6 +56,9 @@
                         <i class="fa-brands fa-whatsapp text-emerald-600 text-base"></i>
                         <span data-t="x_whatsapp_794c" class="hidden sm:inline">WhatsApp</span>
                     </a>
+                    <button type="button" data-instalar data-flex data-b="b_enc_instalar" data-bl="Botón Instalar app (arriba)" class="hidden items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-madera-800 bg-madera-50 hover:bg-madera-100 border border-madera-200 transition" title="Instalar la app en tu teléfono">
+                        <i class="fa-solid fa-mobile-screen-button"></i><span class="hidden sm:inline" data-t="enc_instalar">Instalar app</span>
+                    </button>
                     <a data-b="b_enc_reservar" data-bl="Botón Reservar (arriba)" href="#agendar" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-bosque-800 hover:bg-bosque-900 shadow-sm transition">
                         <span data-t="enc_btn" data-tl="Botón reservar (arriba)">Reservar</span>
                         <i class="fa-solid fa-arrow-right text-xs"></i>
@@ -235,6 +245,12 @@
                         </span>
                     </label>
 
+                    <!-- Regla de cancelación (visible antes de reservar) -->
+                    <div data-b="b_regla_cancel" data-bl="Recuadro: regla de cancelación" class="p-4 rounded-2xl border border-amber-200 bg-amber-50 text-xs text-amber-900 leading-relaxed flex gap-2.5">
+                        <i class="fa-solid fa-circle-exclamation mt-0.5 text-amber-600"></i>
+                        <p><strong data-t="regla_titulo">Cancelaciones:</strong> <span data-t="regla_texto">si cancelas con 24 horas o más de anticipación a tu llegada (check-in 15:00), te devolvemos el abono completo. Si cancelas con menos de 24 horas, o el mismo día, el abono no se devuelve.</span></p>
+                    </div>
+
                     <div id="form-error" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
                         <i class="fa-solid fa-triangle-exclamation text-red-600"></i>
                         <span id="form-error-text"></span>
@@ -295,15 +311,25 @@
                 </div>
             </div>
 
-            <!-- Subir comprobante del abono después -->
-            <div data-b="b_subir_abono" data-bl="Recuadro: subir comprobante del abono" class="mt-8 bg-bosque-900/80 border border-bosque-700 rounded-3xl p-6">
-                <h3 class="font-serif text-xl font-bold"><i class="fa-solid fa-receipt text-madera-300 mr-2"></i><span data-t="abono_sub_titulo">¿Ya reservaste? Sube el comprobante de tu abono</span></h3>
-                <p class="text-xs text-stone-300 mt-1 mb-4"><span data-t="abono_sub_texto">Usa el código de reserva y el teléfono con que reservaste. Revisaremos el pago y te confirmaremos por correo.</span></p>
-                <form id="abono-form" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end" novalidate>
-                    <div><label class="etiqueta !text-stone-300" for="abono-codigo">Código de reserva</label><input id="abono-codigo" class="campo uppercase" placeholder="RL-XXXXXX" maxlength="12"></div>
-                    <div><label class="etiqueta !text-stone-300" for="abono-telefono">Teléfono</label><input id="abono-telefono" type="tel" class="campo" placeholder="+56 9 ..." maxlength="25"></div>
-                    <div><label class="etiqueta !text-stone-300" for="abono-archivo">Foto o PDF</label><input id="abono-archivo" type="file" accept="image/*,application/pdf" class="campo !py-2 !text-xs !text-stone-700"></div>
-                    <button type="submit" id="abono-enviar" class="py-3 rounded-xl bg-madera-500 hover:bg-madera-600 disabled:opacity-60 text-white font-bold text-sm"><span data-t="abono_sub_btn">Enviar comprobante</span></button>
+            <!-- MI RESERVA: subir comprobante, cancelar, recibir avisos -->
+            <div id="mi-reserva" data-b="b_subir_abono" data-bl="Recuadro: Mi reserva" class="mt-8 bg-bosque-900/80 border border-bosque-700 rounded-3xl p-6">
+                <h3 class="font-serif text-xl font-bold"><i class="fa-solid fa-receipt text-madera-300 mr-2"></i><span data-t="mi_res_titulo">¿Ya reservaste? Gestiona tu reserva</span></h3>
+                <p class="text-xs text-stone-300 mt-1 mb-4"><span data-t="mi_res_texto">Escribe el código de reserva y el teléfono con que reservaste. Puedes subir el comprobante de tu abono, cancelar tu reserva o recibir avisos en tu teléfono.</span></p>
+                <form id="abono-form" class="space-y-3" novalidate>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div><label class="etiqueta !text-stone-300" for="abono-codigo">Código de reserva</label><input id="abono-codigo" class="campo uppercase" placeholder="RL-XXXXXX" maxlength="12"></div>
+                        <div><label class="etiqueta !text-stone-300" for="abono-telefono">Teléfono</label><input id="abono-telefono" type="tel" class="campo" placeholder="+56 9 ..." maxlength="25"></div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2 flex flex-col sm:flex-row gap-2">
+                            <input id="abono-archivo" type="file" accept="image/*,application/pdf" class="campo !py-2 !text-xs !text-stone-700 flex-1">
+                            <button type="submit" id="abono-enviar" class="px-4 py-3 rounded-xl bg-madera-500 hover:bg-madera-600 disabled:opacity-60 text-white font-bold text-sm whitespace-nowrap"><i class="fa-solid fa-upload mr-1"></i><span data-t="abono_sub_btn">Enviar comprobante</span></button>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" id="mi-avisos" class="flex-1 px-3 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs"><i class="fa-regular fa-bell mr-1"></i><span data-t="mi_res_avisos">Recibir avisos</span></button>
+                            <button type="button" id="mi-cancelar" class="flex-1 px-3 py-3 rounded-xl bg-red-600/90 hover:bg-red-700 text-white font-semibold text-xs"><i class="fa-solid fa-ban mr-1"></i><span data-t="mi_res_cancelar">Cancelar reserva</span></button>
+                        </div>
+                    </div>
                 </form>
             </div>
         </div>
@@ -491,6 +517,9 @@
                 <a id="modal-whatsapp-btn" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
                     <i class="fa-brands fa-whatsapp text-lg"></i><span data-t="x_enviar_solicitud_por_w_4567">Enviar Solicitud por WhatsApp al Anfitrión</span>
                 </a>
+                <button type="button" id="modal-avisos-btn" data-b="b_modal_avisos" data-bl="Botón recibir avisos (confirmación)" class="w-full py-3 px-5 rounded-xl bg-bosque-50 hover:bg-bosque-100 text-bosque-900 border border-bosque-200 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                    <i class="fa-regular fa-bell"></i><span data-t="modal_avisos">Avisarme en este teléfono cuando confirmen mi reserva</span>
+                </button>
                 <a data-b="b_modal_email" data-bl="Botón enviar por correo (confirmación)" id="modal-email-btn" href="#" class="hidden w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm items-center justify-center gap-2 transition">
                     <i class="fa-regular fa-envelope"></i><span data-t="x_enviar_por_correo_318d">Enviar por correo</span>
                 </a>
@@ -519,6 +548,21 @@
         </div>
     </div>
 
+    <!-- ==================== MODAL CANCELAR MI RESERVA ==================== -->
+    <div id="cancel-modal" data-tg="Ventana para cancelar reserva" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative fade-in">
+            <button type="button" onclick="cerrarModal('cancel-modal')" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="font-serif text-xl font-bold text-bosque-950 mb-3"><span data-t="canc_titulo">Cancelar mi reserva</span></h3>
+            <div id="cancel-info" class="text-sm text-stone-700 space-y-2"></div>
+            <label class="block mt-3"><span class="etiqueta" data-t="canc_motivo_lbl">Motivo (opcional)</span>
+                <textarea id="cancel-motivo" rows="2" maxlength="300" class="campo"></textarea></label>
+            <div class="flex gap-2 mt-4">
+                <button type="button" onclick="cerrarModal('cancel-modal')" class="flex-1 py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm"><span data-t="canc_volver">No, mantener mi reserva</span></button>
+                <button type="button" id="cancel-confirmar" class="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm"><span data-t="canc_si">Sí, cancelar</span></button>
+            </div>
+        </div>
+    </div>
+
     <!-- ==================== LIGHTBOX ==================== -->
     <div id="lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/90 backdrop-blur-md p-4">
         <button type="button" onclick="cerrarModal('lightbox-modal')" class="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg transition" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
@@ -538,5 +582,6 @@
     <script src="js/comun.js"></script>
     <script src="js/publico.js"></script>
     <script src="js/editor.js"></script>
+    <script src="js/pwa.js"></script>
 </body>
 </html>

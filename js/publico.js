@@ -297,7 +297,7 @@ function pintarLightbox() {
 function abrirModal(id) { const m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
 function cerrarModal(id) { const m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
 document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') ['lightbox-modal', 'legal-modal', 'confirmation-modal'].forEach(cerrarModal);
+    if (e.key === 'Escape') ['lightbox-modal', 'legal-modal', 'confirmation-modal', 'cancel-modal'].forEach(cerrarModal);
     if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
         if (e.key === 'ArrowLeft') changeLightboxSlide(-1);
         if (e.key === 'ArrowRight') changeLightboxSlide(1);
@@ -515,7 +515,7 @@ function mostrarConfirmacion(b) {
 - Hora estimada de llegada: ${b.hora_llegada}
 - Huéspedes: ${b.adultos} adultos, ${b.ninos} niños
 ${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.abono_monto ? `\n- Abono para reservar (${b.abono_pct}%): ${formatCLP(b.abono_monto)}\n- Saldo al terminar la estadía: ${formatCLP(b.total - b.abono_monto)}` : ''}${b.notas ? '\n- Notas: ' + b.notas : ''}
-Acepto la política de uso y el contrato de reserva. Quedo atento/a a la confirmación.`;
+Acepto la política de uso y el contrato de reserva (cancelando con menos de 24 horas el abono no se devuelve). Quedo atento/a a la confirmación.`;
 
     const waBtn = document.getElementById('modal-whatsapp-btn');
     const wa = linkWhatsApp(aj.whatsapp, ultimoResumen);
@@ -579,6 +579,7 @@ document.getElementById('modal-abono-file').addEventListener('change', async e =
         await subirComprobanteAbono(ultimaReserva.codigo, ultimaReserva.telefono, file);
         est.className = 'text-xs font-semibold text-emerald-700';
         est.textContent = '✓ Comprobante recibido. Te avisaremos al confirmarlo.';
+        avisarCambio('reservas');
     } catch (err) {
         est.className = 'text-xs font-semibold text-red-700';
         est.textContent = msgError(err);
@@ -593,13 +594,104 @@ document.getElementById('abono-form').addEventListener('submit', async e => {
         const codigo = document.getElementById('abono-codigo').value;
         if (!/^RL-?[A-Z0-9]{6}$/i.test(codigo.trim())) throw new Error('Revisa el código de reserva (ej: RL-1A2B3C).');
         await subirComprobanteAbono(codigo, document.getElementById('abono-telefono').value, document.getElementById('abono-archivo').files[0]);
-        e.target.reset();
+        document.getElementById('abono-archivo').value = '';
+        avisarCambio('reservas');
         showToast('¡Comprobante recibido! Te avisaremos por correo cuando confirmemos tu reserva.');
     } catch (err) {
         showToast(msgError(err), 'error');
     } finally {
         btn.disabled = false;
     }
+});
+
+// ==================== MI RESERVA: AVISOS Y CANCELACIÓN ====================
+function datosMiReserva() {
+    const codigo = document.getElementById('abono-codigo').value.trim().toUpperCase();
+    const telefono = document.getElementById('abono-telefono').value.trim();
+    if (!/^RL-?[A-Z0-9]{6}$/.test(codigo)) throw new Error('Revisa el código de reserva (ej: RL-1A2B3C).');
+    if (soloDigitos(telefono).length < 8) throw new Error('Escribe el teléfono con el que reservaste.');
+    return { codigo, telefono };
+}
+
+async function activarAvisosReserva(codigo, telefono, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        const { data: clave, error: e1 } = await cabDb.rpc('cab_push_clave_publica');
+        if (e1) throw e1;
+        const sub = await PWA.suscribir(clave);
+        const { error } = await cabDb.rpc('cab_push_cliente', { p_codigo: codigo, p_telefono: telefono, p_sub: sub });
+        if (error) throw error;
+        showToast('¡Listo! Te avisaremos en este dispositivo cuando confirmemos tu reserva.');
+        return true;
+    } catch (err) {
+        showToast(msgError(err), 'warning');
+        return false;
+    } finally { if (btn) btn.disabled = false; }
+}
+
+document.getElementById('modal-avisos-btn').addEventListener('click', async e => {
+    if (!ultimaReserva) return;
+    const b = e.currentTarget;
+    if (await activarAvisosReserva(ultimaReserva.codigo, ultimaReserva.telefono, b)) {
+        b.innerHTML = '<i class="fa-solid fa-check"></i> Avisos activados en este dispositivo';
+    }
+});
+document.getElementById('mi-avisos').addEventListener('click', async e => {
+    try { const d = datosMiReserva(); await activarAvisosReserva(d.codigo, d.telefono, e.currentTarget); }
+    catch (err) { showToast(msgError(err), 'warning'); }
+});
+
+let _cancelDatos = null;
+document.getElementById('mi-cancelar').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    try {
+        const d = datosMiReserva();
+        b.disabled = true;
+        const { data, error } = await cabDb.rpc('cab_consultar_cancelacion', { p_codigo: d.codigo, p_telefono: d.telefono });
+        if (error) throw error;
+        const r = data && data[0];
+        if (!r) throw new Error('No encontramos una reserva con ese código y teléfono.');
+        if (r.estado === 'cancelada') throw new Error('Esta reserva ya está cancelada.');
+        if (r.estado === 'completada') throw new Error('Esta estadía ya terminó.');
+        _cancelDatos = d;
+        const abono = r.abono_pagado || 0;
+        const limite = new Date(r.limite).toLocaleString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+        let regla;
+        if (!abono) regla = `<p class="text-stone-600">No registramos un abono pagado para esta reserva.</p>`;
+        else if (r.reembolsa) regla = `<p class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900"><i class="fa-solid fa-circle-check mr-1"></i>
+            Estás cancelando con <strong>24 horas o más</strong> de anticipación: <strong>te devolveremos tu abono de ${formatCLP(abono)}</strong>.</p>`;
+        else regla = `<p class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
+            Estás cancelando con <strong>menos de 24 horas</strong> de anticipación (el plazo era hasta el ${esc(limite)}).
+            Según el contrato de reserva, <strong>el abono de ${formatCLP(abono)} no se devuelve</strong>.</p>`;
+        document.getElementById('cancel-info').innerHTML = `
+            <p><strong>${esc(r.codigo)}</strong> · ${esc(r.cabana_nombre)}<br>${fechaCL(r.checkin)} al ${fechaCL(r.checkout)}</p>
+            ${regla}
+            <p class="text-xs text-stone-500">Las fechas quedarán libres para otras personas. Esta acción no se puede deshacer.</p>`;
+        document.getElementById('cancel-motivo').value = '';
+        abrirModal('cancel-modal');
+    } catch (err) { showToast(msgError(err), 'warning'); }
+    finally { b.disabled = false; }
+});
+
+document.getElementById('cancel-confirmar').addEventListener('click', async e => {
+    if (!_cancelDatos) return;
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+        const { data, error } = await cabDb.rpc('cab_cancelar_cliente', {
+            p_codigo: _cancelDatos.codigo, p_telefono: _cancelDatos.telefono,
+            p_motivo: document.getElementById('cancel-motivo').value.trim() });
+        if (error) throw error;
+        const r = (data && data[0]) || {};
+        cerrarModal('cancel-modal');
+        document.getElementById('abono-form').reset();
+        showToast(r.abono ? (r.reembolsa ? `Reserva cancelada. Te devolveremos tu abono de ${formatCLP(r.abono)}; te contactaremos por WhatsApp.`
+                                         : 'Reserva cancelada. Por cancelar con menos de 24 horas, el abono no se devuelve.')
+                          : 'Reserva cancelada. Gracias por avisarnos.');
+        await recargarOcupacion(); actualizarResumen();
+        avisarCambio('reservas');
+    } catch (err) { showToast(msgError(err), 'error'); }
+    finally { b.disabled = false; }
 });
 
 // ==================== RESEÑAS ====================
