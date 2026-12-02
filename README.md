@@ -64,6 +64,15 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   abajo aparecen checks para mostrar u ocultar eso y la sección donde está.
   "Ofrecemos tinaja" apaga la tinaja en toda la página. Nada cambia hasta
   pulsar **Guardar**.
+- **Abono**: en *Contacto y textos* se fija el % del total que se paga para
+  reservar y los datos de transferencia. El huésped ve el abono y el saldo
+  (total − abono, se paga al terminar la estadía). Al **Confirmar** se registra
+  el abono recibido (monto, fecha, medio); al **Completar** se marca si se pagó
+  el saldo.
+- **Comprobante por correo**: al confirmar se envía automáticamente al cliente
+  desde el Gmail del admin (Google Apps Script, gratis, 100 correos/día). Se
+  conecta una vez en *Contacto y textos → Correo automático*. Cada reserva
+  tiene botón para ver/imprimir el comprobante y para reenviarlo.
 - **Calendario**: una fila por cabaña y una columna por día. Pinchar una
   reserva muestra todos sus datos (y confirmar, cancelar, editar, WhatsApp…);
   pinchar un día libre crea una reserva en esa cabaña y fecha.

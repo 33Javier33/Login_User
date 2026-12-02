@@ -222,6 +222,20 @@
                         </div>
                     </div>
 
+                    <div class="bg-white rounded-2xl border border-stone-200 p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <h3 class="md:col-span-3 font-bold text-bosque-950"><i class="fa-solid fa-money-bill-transfer text-madera-600 mr-1"></i>Abono para reservar</h3>
+                        <div>
+                            <label class="etiqueta">Abono (% del total)</label>
+                            <div class="flex items-center gap-2"><input id="aj-abono" type="number" min="0" max="100" step="1" class="campo" placeholder="30"><span class="font-bold">%</span></div>
+                            <p class="text-[11px] text-stone-500 mt-1">Se paga para reservar y se descuenta del total. El resto (saldo) se paga al terminar la estadía. 0 = sin abono.</p>
+                            <p id="aj-abono-ej" class="text-[11px] text-bosque-700 mt-1"></p>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="etiqueta">Datos para transferir el abono (los ve el huésped al reservar)</label>
+                            <textarea id="aj-datos-pago" rows="5" class="campo" placeholder="Banco: ...&#10;Tipo de cuenta: Cuenta corriente / Cuenta RUT&#10;N° de cuenta: ...&#10;Titular: ...&#10;RUT: ...&#10;Correo: ..."></textarea>
+                        </div>
+                    </div>
+
                     <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-scale-balanced text-madera-600 mr-1"></i>Política de uso y contrato de reserva</h3>
@@ -245,6 +259,27 @@
                     </div>
                     <div class="flex justify-end"><button type="submit" class="btn btn-p !py-3 !px-6"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button></div>
                 </form>
+                <div class="bg-white rounded-2xl border border-stone-200 p-5 mt-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-bold text-bosque-950"><i class="fa-regular fa-envelope text-madera-600 mr-1"></i>Correo automático al cliente (comprobante de reserva)</h3>
+                        <span id="correo-estado" class="chip"></span>
+                    </div>
+                    <p class="text-xs text-stone-600">Al <strong>confirmar</strong> una reserva se le envía al cliente un correo con el comprobante y el abono recibido.
+                        Se envía <strong>desde tu Gmail</strong>, gratis (hasta 100 correos al día). Se configura <strong>una sola vez</strong>:</p>
+                    <ol class="text-xs text-stone-700 list-decimal pl-5 space-y-1.5">
+                        <li>Abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener" class="text-bosque-700 underline font-semibold">script.google.com (proyecto nuevo)</a> con tu cuenta de Gmail.</li>
+                        <li>Borra lo que aparece y pega este código: <button type="button" id="correo-copiar" class="btn btn-p !py-1 !px-2 ml-1"><i class="fa-regular fa-copy"></i>Copiar código</button></li>
+                        <li>Arriba: <strong>Implementar → Nueva implementación</strong> → tipo <strong>Aplicación web</strong> → "Quién tiene acceso": <strong>Cualquier persona</strong> → <strong>Implementar</strong> → <strong>Autorizar acceso</strong> (elige tu cuenta y acepta).</li>
+                        <li>Copia la <strong>URL de la aplicación web</strong> y pégala aquí:</li>
+                    </ol>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="correo-url" class="campo !py-2 flex-1 min-w-[240px]" placeholder="https://script.google.com/macros/s/.../exec">
+                        <button type="button" id="correo-guardar" class="btn btn-p"><i class="fa-solid fa-floppy-disk"></i>Guardar</button>
+                        <button type="button" id="correo-probar" class="btn btn-s"><i class="fa-regular fa-paper-plane"></i>Enviarme una prueba</button>
+                    </div>
+                    <details class="text-xs"><summary class="cursor-pointer text-stone-500">Ver el código</summary><pre id="correo-codigo" class="mt-2 p-3 bg-stone-900 text-stone-100 rounded-xl overflow-x-auto text-[11px]"></pre></details>
+                </div>
+
                 <div class="bg-white rounded-2xl border border-stone-200 p-5 mt-4 flex flex-wrap items-end gap-3">
                     <div>
                         <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-key text-madera-600 mr-1"></i>Cambiar mi clave de acceso</h3>

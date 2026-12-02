@@ -100,6 +100,11 @@ function aplicarAjustes() {
 const MODO_EDITOR = new URLSearchParams(location.search).has('editar');
 
 // ¿Se ofrece tinaja? Se apaga desde el editor y desaparece de toda la página.
+function abonoPct() {
+    const p = Number((estado.ajustes || {}).abono_pct);
+    return isFinite(p) && p > 0 ? Math.min(p, 100) : 0;
+}
+
 function hayTinaja() {
     const f = ((estado.ajustes && estado.ajustes.textos) || {}).funciones || {};
     return f.tinaja !== false;
@@ -388,6 +393,12 @@ function actualizarResumen() {
     document.getElementById('summary-subtotal').textContent = formatCLP(subtotal);
     document.getElementById('summary-cleaning').textContent = formatCLP(c.aseo);
     document.getElementById('summary-total').textContent = formatCLP(subtotal + c.aseo);
+    // Abono (% del total) para reservar; el resto se paga al terminar la estadía
+    const pct = abonoPct(), total = subtotal + c.aseo, abono = Math.round(total * pct / 100);
+    document.getElementById('abono-box').classList.toggle('hidden', !pct);
+    document.getElementById('summary-abono-pct').textContent = pct;
+    document.getElementById('summary-abono').textContent = formatCLP(abono);
+    document.getElementById('summary-saldo').textContent = formatCLP(total - abono);
 }
 
 function mostrarError(msg) {
@@ -434,7 +445,8 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         const { data, error } = await cabDb.rpc('cab_crear_reserva', { p: datos });
         if (error) throw error;
         const r = Array.isArray(data) ? data[0] : data;
-        mostrarConfirmacion({ ...datos, codigo: r.codigo, total: r.total, noches: r.noches, cabana_nombre: c.nombre });
+        mostrarConfirmacion({ ...datos, codigo: r.codigo, total: r.total, noches: r.noches, cabana_nombre: c.nombre,
+                              abono_monto: r.abono_monto || 0, abono_pct: r.abono_pct || 0 });
         e.target.reset();
         document.getElementById('hottub-ready').checked = true;
         initFechasValores();
@@ -473,7 +485,13 @@ function mostrarConfirmacion(b) {
         fila('Estadía:', `${fechaCL(b.checkin)} al ${fechaCL(b.checkout)} (${b.noches} noche${b.noches > 1 ? 's' : ''})`) +
         fila('Hora de llegada:', b.hora_llegada, 'text-madera-700') +
         (hayTinaja() ? fila('Tinaja caliente lista:', b.tinaja ? 'Sí, solicitada' : 'No requerida') : '') +
-        fila('Total estimado:', formatCLP(b.total), 'text-bosque-900 text-base');
+        fila('Total estimado:', formatCLP(b.total), 'text-bosque-900 text-base') +
+        (b.abono_monto ? fila(`Abono para reservar (${b.abono_pct}%):`, formatCLP(b.abono_monto), 'text-madera-700') +
+                         fila('Saldo al terminar la estadía:', formatCLP(b.total - b.abono_monto)) : '');
+    const pagoBox = document.getElementById('modal-pago-box');
+    const datosPago = (aj.datos_pago || '').trim();
+    pagoBox.classList.toggle('hidden', !(b.abono_monto && datosPago));
+    document.getElementById('modal-pago-datos').textContent = datosPago;
 
     ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
 - Código: ${b.codigo}
@@ -482,7 +500,7 @@ function mostrarConfirmacion(b) {
 - Check-in: ${fechaCL(b.checkin)} | Check-out: ${fechaCL(b.checkout)} (${b.noches} noches)
 - Hora estimada de llegada: ${b.hora_llegada}
 - Huéspedes: ${b.adultos} adultos, ${b.ninos} niños
-${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.notas ? '\n- Notas: ' + b.notas : ''}
+${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.abono_monto ? `\n- Abono para reservar (${b.abono_pct}%): ${formatCLP(b.abono_monto)}\n- Saldo al terminar la estadía: ${formatCLP(b.total - b.abono_monto)}` : ''}${b.notas ? '\n- Notas: ' + b.notas : ''}
 Acepto la política de uso y el contrato de reserva. Quedo atento/a a la confirmación.`;
 
     const waBtn = document.getElementById('modal-whatsapp-btn');

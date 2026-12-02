@@ -95,6 +95,8 @@ async function cargarTodo() {
     A.enlaces = enl.data || [];
     A.ajustes = aj.data || { id: 1 };
     A.resenas = rese.data || [];
+    const priv = await cabDb.from('cab_privado').select('*').eq('id', 1).maybeSingle();
+    A.privado = (!priv.error && priv.data) || { id: 1, correo_url: '', correo_clave: '' };
     llenarSelectCabanas();
     renderTodo();
     renderTextos();
@@ -253,6 +255,7 @@ function tarjetaReserva(r) {
             <p><i class="fa-solid fa-phone w-4 text-stone-400"></i> ${esc(r.telefono || '—')}</p>
             <p class="truncate"><i class="fa-regular fa-envelope w-4 text-stone-400"></i> ${esc(r.email || '—')}</p>
         </div>
+        ${lineaPagos(r)}
         ${r.notas ? `<p class="text-xs bg-stone-50 rounded-lg p-2 text-stone-700"><strong>Huésped:</strong> ${esc(r.notas)}</p>` : ''}
         ${r.nota_admin ? `<p class="text-xs bg-amber-50 rounded-lg p-2 text-amber-900"><strong>Nota interna:</strong> ${esc(r.nota_admin)}</p>` : ''}
         <div class="flex flex-wrap gap-1.5 pt-2 border-t border-stone-100">
@@ -261,6 +264,8 @@ function tarjetaReserva(r) {
             ${soloDigitos(r.telefono) ? `<button class="btn btn-w" data-res="whatsapp" data-id="${r.id}"><i class="fa-brands fa-whatsapp"></i>WhatsApp</button>` : ''}
             ${r.email ? `<a class="btn btn-s" href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Reserva ' + r.codigo)}"><i class="fa-regular fa-envelope"></i></a>` : ''}
             <button class="btn btn-s" data-res="editar" data-id="${r.id}"><i class="fa-solid fa-pen"></i>Editar</button>
+            <button class="btn btn-s" data-res="comprobante" data-id="${r.id}" title="Ver / imprimir comprobante"><i class="fa-solid fa-receipt"></i></button>
+            ${['confirmada', 'completada'].includes(r.estado) && r.email ? `<button class="btn btn-s" data-res="enviar-comprobante" data-id="${r.id}" title="Enviar comprobante por correo"><i class="fa-regular fa-paper-plane"></i>${r.comprobante_enviado_at ? '' : 'Enviar comprobante'}</button>` : ''}
             ${r.contrato_snapshot ? `<button class="btn btn-s" data-res="contrato" data-id="${r.id}" title="Textos aceptados por el huésped"><i class="fa-solid fa-file-signature"></i></button>` : ''}
             ${['pendiente', 'confirmada'].includes(r.estado) ? `<button class="btn btn-d" data-res="cancelar" data-id="${r.id}"><i class="fa-solid fa-ban"></i>Cancelar</button>` : ''}
             ${r.estado === 'cancelada' ? `<button class="btn btn-d" data-res="borrar" data-id="${r.id}"><i class="fa-solid fa-trash"></i>Eliminar</button>` : ''}
@@ -281,13 +286,19 @@ async function accionReserva(ev) {
     if (!r) return;
     const enModal = !!b.closest('#modal-cuerpo');
     switch (b.dataset.res) {
-        case 'confirmar':
-            if (await cambiarEstado(r, 'confirmada')) {
-                if (enModal) verReserva(r.id);
-                if (soloDigitos(r.telefono) && confirm('Reserva confirmada. ¿Avisar al huésped por WhatsApp ahora?')) abrirWhatsAppHuesped(r);
-            }
+        case 'confirmar': dialogoConfirmar(r); break;
+        case 'completar': {
+            const saldo = saldoDe(r);
+            const pagado = saldo <= 0 || confirm(`¿Recibiste el saldo de ${formatCLP(saldo)}?\n\nAceptar = sí, saldo pagado.\nCancelar = todavía no.`);
+            const { data, error } = await cabDb.from('cab_reservas').update({ estado: 'completada', saldo_pagado: pagado }).eq('id', r.id).select().single();
+            if (error) { showToast(msgError(error), 'error'); break; }
+            Object.assign(r, data); renderTodo();
+            showToast(`Reserva ${r.codigo} completada${pagado ? '' : ' (saldo pendiente)'}`);
+            if (enModal) verReserva(r.id);
             break;
-        case 'completar': if (await cambiarEstado(r, 'completada') && enModal) verReserva(r.id); break;
+        }
+        case 'comprobante': verComprobante(r); break;
+        case 'enviar-comprobante': await enviarComprobante(r); break;
         case 'cancelar':
             if (confirm(`¿Cancelar la reserva ${r.codigo} de ${r.nombre}? Las fechas quedarán libres.`)) {
                 if (await cambiarEstado(r, 'cancelada')) {
@@ -345,7 +356,9 @@ function mensajeHuesped(r) {
     const base = `${r.cabana_nombre}, del ${fechaCL(r.checkin)} al ${fechaCL(r.checkout)} (${r.noches} noche${r.noches > 1 ? 's' : ''})`;
     switch (r.estado) {
         case 'confirmada':
-            return `Hola ${r.nombre}! Te escribimos de ${sitio}. Tu reserva ${r.codigo} está CONFIRMADA: ${base}. Total: ${formatCLP(r.total)}. Hora de llegada informada: ${r.hora_llegada}. ¡Te esperamos!`;
+            return `Hola ${r.nombre}! Te escribimos de ${sitio}. Tu reserva ${r.codigo} está CONFIRMADA: ${base}. Total: ${formatCLP(r.total)}.` +
+                (r.abono_pagado ? ` Recibimos tu abono de ${formatCLP(r.abono_pagado)}; el saldo de ${formatCLP(saldoDe(r))} se paga al terminar la estadía.` : '') +
+                ` Hora de llegada informada: ${r.hora_llegada}.${r.email ? ' Te enviamos el comprobante a tu correo.' : ''} ¡Te esperamos!`;
         case 'cancelada':
             return `Hola ${r.nombre}, te escribimos de ${sitio}. Tu reserva ${r.codigo} (${base}) fue cancelada. Si tienes dudas, responde este mensaje.`;
         case 'completada':
@@ -386,6 +399,14 @@ function editarReserva(r, preset) {
             <div><label class="etiqueta">Estado</label><select name="estado" class="campo">${opt(ESTADOS, r.estado)}</select></div>
             <div><label class="etiqueta">Origen</label><select name="origen" class="campo">${opt(ORIGENES, r.origen)}</select></div>
         </div>
+        <div class="sm:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-3 bg-amber-50/60 border border-amber-200 rounded-xl p-3">
+            <div><label class="etiqueta">Abono a pagar</label><input type="number" name="abono_monto" min="0" class="campo !py-2" value="${r.abono_monto || 0}"></div>
+            <div><label class="etiqueta">Abono recibido</label><input type="number" name="abono_pagado" min="0" class="campo !py-2" value="${r.abono_pagado || 0}"></div>
+            <div><label class="etiqueta">Fecha abono</label><input type="date" name="abono_fecha" class="campo !py-2" value="${esc(r.abono_fecha || '')}"></div>
+            <div><label class="etiqueta">Medio</label><input name="abono_medio" list="medios-pago" class="campo !py-2" value="${esc(r.abono_medio || '')}"></div>
+            <div class="flex items-end"><label class="flex items-center gap-2 text-xs font-semibold p-2"><input type="checkbox" name="saldo_pagado" ${r.saldo_pagado ? 'checked' : ''} class="w-4 h-4 accent-bosque-700">Saldo pagado</label></div>
+            <datalist id="medios-pago"><option value="Transferencia"><option value="Efectivo"><option value="Tarjeta"><option value="Otro"></datalist>
+        </div>
         <div class="sm:col-span-6"><label class="etiqueta">Notas del huésped</label><textarea name="notas" rows="2" class="campo" maxlength="1000">${esc(r.notas)}</textarea></div>
         <div class="sm:col-span-6"><label class="etiqueta">Nota interna (solo admin)</label><textarea name="nota_admin" rows="2" class="campo" maxlength="2000">${esc(r.nota_admin)}</textarea></div>
         <p id="res-aviso" class="sm:col-span-6 hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3"></p>
@@ -400,6 +421,7 @@ function editarReserva(r, preset) {
         const c = A.cabanas.find(x => x.id === f.cabana_id.value);
         const n = nochesEntre(f.checkin.value, f.checkout.value);
         if (c && n > 0) f.total.value = c.precio_noche * n + c.aseo;
+        f.abono_monto.value = Math.round((parseInt(f.total.value, 10) || 0) * pctAbono() / 100);
     };
     $('btn-calc').addEventListener('click', calcular);
     if (nuevo) { calcular(); ['cabana_id', 'checkin', 'checkout'].forEach(n => f[n].addEventListener('change', calcular)); }
@@ -415,8 +437,11 @@ function editarReserva(r, preset) {
             adultos: parseInt(f.adultos.value, 10) || 1, ninos: parseInt(f.ninos.value, 10) || 0,
             tinaja: f.tinaja.checked, nombre: f.nombre.value.trim(), telefono: f.telefono.value.trim(),
             email: f.email.value.trim(), notas: f.notas.value.trim(), nota_admin: f.nota_admin.value.trim(),
-            total: parseInt(f.total.value, 10) || 0, estado: f.estado.value, origen: f.origen.value
+            total: parseInt(f.total.value, 10) || 0, estado: f.estado.value, origen: f.origen.value,
+            abono_monto: parseInt(f.abono_monto.value, 10) || 0, abono_pagado: parseInt(f.abono_pagado.value, 10) || 0,
+            abono_fecha: f.abono_fecha.value || null, abono_medio: f.abono_medio.value.trim(), saldo_pagado: f.saldo_pagado.checked
         };
+        if (d.total) d.abono_pct = Math.round(d.abono_monto * 100 / d.total);
         if (d.noches < 1) return avisoRes('La salida debe ser posterior a la llegada.');
         if (!d.nombre) return avisoRes('Falta el nombre del huésped.');
         if (c && d.adultos + d.ninos > c.capacidad && !confirm(`Son ${d.adultos + d.ninos} personas y la capacidad es ${c.capacidad}. ¿Guardar igual?`)) return;
@@ -442,7 +467,7 @@ function editarReserva(r, preset) {
 function avisoRes(m) { const p = $('res-aviso'); p.textContent = m; p.classList.remove('hidden'); }
 
 function exportarCSV() {
-    const cols = ['codigo', 'estado', 'origen', 'cabana_nombre', 'checkin', 'checkout', 'noches', 'hora_llegada', 'adultos', 'ninos', 'tinaja', 'nombre', 'telefono', 'email', 'total', 'notas', 'nota_admin', 'creado'];
+    const cols = ['codigo', 'estado', 'origen', 'cabana_nombre', 'checkin', 'checkout', 'noches', 'hora_llegada', 'adultos', 'ninos', 'tinaja', 'nombre', 'telefono', 'email', 'total', 'abono_monto', 'abono_pagado', 'abono_fecha', 'abono_medio', 'saldo_pagado', 'notas', 'nota_admin', 'creado'];
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const filas = [cols.join(';')].concat(reservasFiltradas().map(r => cols.map(c => q(r[c])).join(';')));
     const blob = new Blob(['﻿' + filas.join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -809,6 +834,10 @@ function renderAjustes() {
     moverMarcador(true);
     $('aj-politica').value = a.politica_uso || '';
     $('aj-contrato').value = a.contrato_reserva || '';
+    $('aj-abono').value = a.abono_pct ?? 30;
+    $('aj-datos-pago').value = a.datos_pago || '';
+    ejemploAbono();
+    renderCorreo();
     $('aj-version').textContent = a.textos_actualizados ? 'Textos vigentes desde ' + new Date(a.textos_actualizados).toLocaleString('es-CL') : '';
     actualizarWaTest();
 }
@@ -833,12 +862,15 @@ $('form-ajustes').addEventListener('submit', async e => {
     const d = {
         id: 1, whatsapp: wa, email: $('aj-email').value.trim(), nombre_sitio: $('aj-nombre').value.trim() || 'Refugio del Llanquihue',
         direccion: $('aj-direccion').value.trim(), gps_lat: num($('aj-lat').value), gps_lng: num($('aj-lng').value),
-        politica_uso: $('aj-politica').value.replace(/\r/g, ''), contrato_reserva: $('aj-contrato').value.replace(/\r/g, '')
+        politica_uso: $('aj-politica').value.replace(/\r/g, ''), contrato_reserva: $('aj-contrato').value.replace(/\r/g, ''),
+        abono_pct: Math.min(Math.max(parseInt($('aj-abono').value, 10) || 0, 0), 100),
+        datos_pago: $('aj-datos-pago').value.replace(/\r/g, '').trim()
     };
+    if (d.abono_pct && !d.datos_pago && !confirm('Pediste un abono pero no pusiste los datos para transferir. ¿Guardar igual?')) return;
     const textosCambian = A.ajustes && (d.politica_uso !== (A.ajustes.politica_uso || '') || d.contrato_reserva !== (A.ajustes.contrato_reserva || ''));
     if (textosCambian && !confirm('Cambiaste la política o el contrato. Las reservas nuevas se harán con el texto nuevo (las anteriores conservan el que aceptaron). ¿Continuar?')) return;
     const { data, error } = await cabDb.from('cab_ajustes').upsert(d).select().single();
-    if (error) return showToast(msgError(error), 'error');
+    if (error) return showToast(/abono_pct|datos_pago/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error), 'error');
     A.ajustes = data; renderAjustes(); showToast('Ajustes guardados');
 });
 
@@ -1085,6 +1117,236 @@ $('mapa-btn-yo').addEventListener('click', () => {
         () => showToast('No se pudo obtener la ubicación (revisa el permiso del GPS).', 'warning'),
         { enableHighAccuracy: true, timeout: 15000 });
 });
+
+// ============================================================
+// ABONO, COMPROBANTE Y CORREO AUTOMÁTICO
+// ============================================================
+const MEDIOS = ['Transferencia', 'Efectivo', 'Tarjeta', 'Otro'];
+function pctAbono() { const p = Number((A.ajustes || {}).abono_pct); return isFinite(p) ? Math.min(Math.max(p, 0), 100) : 0; }
+function abonoDe(r) { return r.abono_pagado || r.abono_monto || 0; }
+function saldoDe(r) { return Math.max((r.total || 0) - abonoDe(r), 0); }
+
+function lineaPagos(r) {
+    if (!r.abono_monto && !r.abono_pagado) return '';
+    const ab = r.abono_pagado
+        ? `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-check"></i> ${formatCLP(r.abono_pagado)} recibido${r.abono_fecha ? ' el ' + fechaCL(r.abono_fecha) : ''}${r.abono_medio ? ' (' + esc(r.abono_medio) + ')' : ''}</span>`
+        : `<span class="text-amber-700 font-semibold">${formatCLP(r.abono_monto)} pendiente</span>`;
+    const sal = r.saldo_pagado
+        ? `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-check"></i> pagado</span>`
+        : `<span class="text-stone-700 font-semibold">${formatCLP(saldoDe(r))}</span> <span class="text-stone-400">al terminar la estadía</span>`;
+    return `<div class="text-xs bg-amber-50/70 border border-amber-100 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
+        <p><i class="fa-solid fa-money-bill-transfer w-4 text-stone-400"></i> Abono: ${ab}</p>
+        <p><i class="fa-solid fa-scale-balanced w-4 text-stone-400"></i> Saldo: ${sal}</p>
+    </div>`;
+}
+
+function ejemploAbono() {
+    const p = Math.min(Math.max(parseInt($('aj-abono').value, 10) || 0, 0), 100);
+    $('aj-abono-ej').textContent = p ? `Ejemplo: en una reserva de ${formatCLP(200000)} el abono es ${formatCLP(200000 * p / 100)} y el saldo ${formatCLP(200000 - 200000 * p / 100)}.` : 'Sin abono: no se pide pago para reservar.';
+}
+$('aj-abono').addEventListener('input', ejemploAbono);
+
+// Confirmar = registrar el abono recibido + enviar comprobante + avisar
+function dialogoConfirmar(r) {
+    const sugerido = r.abono_monto || Math.round(r.total * pctAbono() / 100);
+    const puedeCorreo = !!(r.email && correoListo());
+    abrirModal(`Confirmar reserva ${r.codigo}`, `
+    <form id="form-conf" class="space-y-4">
+        <div class="text-sm bg-stone-50 rounded-xl p-3 border border-stone-200">
+            <p><strong>${esc(r.nombre)}</strong> · ${esc(r.cabana_nombre)}</p>
+            <p class="text-stone-600">${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · Total <strong>${formatCLP(r.total)}</strong></p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="etiqueta">Abono recibido</label><input name="monto" type="number" min="0" class="campo" value="${sugerido}"></div>
+            <div><label class="etiqueta">Fecha</label><input name="fecha" type="date" class="campo" value="${hoyISO()}"></div>
+            <div><label class="etiqueta">Medio</label><select name="medio" class="campo">${MEDIOS.map(m => `<option>${m}</option>`).join('')}</select></div>
+        </div>
+        <p id="conf-saldo" class="text-sm text-bosque-900"></p>
+        <label class="flex items-start gap-2 text-sm ${puedeCorreo ? '' : 'opacity-60'}">
+            <input type="checkbox" name="correo" class="w-4 h-4 mt-0.5 accent-bosque-700" ${puedeCorreo ? 'checked' : 'disabled'}>
+            <span>Enviar comprobante por correo a <strong>${esc(r.email || 'sin correo')}</strong>
+            ${!r.email ? '' : correoListo() ? '' : '<br><span class="text-xs text-amber-700">Falta conectar el correo automático (Contacto y textos).</span>'}</span>
+        </label>
+        <label class="flex items-center gap-2 text-sm ${soloDigitos(r.telefono) ? '' : 'opacity-60'}">
+            <input type="checkbox" name="wa" class="w-4 h-4 accent-bosque-700" ${soloDigitos(r.telefono) ? 'checked' : 'disabled'}>
+            Avisar también por WhatsApp
+        </label>
+        <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+            <button type="button" class="btn btn-s" onclick="cerrarModal()">Cancelar</button>
+            <button type="submit" class="btn btn-p !py-2.5"><i class="fa-solid fa-check"></i>Confirmar reserva</button>
+        </div>
+    </form>`);
+    const f = $('form-conf');
+    const saldoTxt = () => { $('conf-saldo').innerHTML = `Saldo a pagar al terminar la estadía: <strong>${formatCLP(Math.max(r.total - (parseInt(f.monto.value, 10) || 0), 0))}</strong>`; };
+    f.monto.addEventListener('input', saldoTxt); saldoTxt();
+    f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+        const monto = parseInt(f.monto.value, 10) || 0;
+        const { data, error } = await cabDb.from('cab_reservas').update({
+            estado: 'confirmada', abono_pagado: monto, abono_fecha: f.fecha.value || null, abono_medio: f.medio.value,
+            abono_monto: r.abono_monto || monto, abono_pct: r.total ? Math.round((r.abono_monto || monto) * 100 / r.total) : 0
+        }).eq('id', r.id).select().single();
+        if (error) { btn.disabled = false; return showToast(msgError(error), 'error'); }
+        Object.assign(r, data);
+        const conCorreo = f.correo.checked, conWa = f.wa.checked;
+        cerrarModal(); renderTodo();
+        showToast(`Reserva ${r.codigo} confirmada`);
+        if (conWa) abrirWhatsAppHuesped(r);
+        if (conCorreo) await enviarComprobante(r);
+    });
+}
+
+// Comprobante en HTML con estilos en línea (sirve para correo e impresión)
+function comprobanteHTML(r) {
+    const aj = A.ajustes || {};
+    const sitio = esc(aj.nombre_sitio || 'Refugio del Llanquihue');
+    const fila = (k, v, fuerte) => `<tr><td style="padding:7px 0;color:#78716c;font-size:14px;border-bottom:1px solid #eee">${k}</td><td style="padding:7px 0;text-align:right;font-size:14px;border-bottom:1px solid #eee;${fuerte ? 'font-weight:700;color:#1d352c' : 'color:#292524'}">${v}</td></tr>`;
+    const gps = aj.gps_lat != null && aj.gps_lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${aj.gps_lat},${aj.gps_lng}` : '';
+    const wa = soloDigitos(aj.whatsapp);
+    const estadoTxt = r.estado === 'confirmada' || r.estado === 'completada' ? 'RESERVA CONFIRMADA' : 'SOLICITUD DE RESERVA (pendiente)';
+    return `
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;background:#fff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden">
+  <div style="background:#1d352c;color:#fff;padding:22px 24px">
+    <div style="font-size:20px;font-weight:700">${sitio}</div>
+    <div style="font-size:12px;opacity:.8;margin-top:2px">Comprobante de reserva</div>
+  </div>
+  <div style="padding:22px 24px">
+    <div style="display:inline-block;background:${r.estado === 'cancelada' ? '#fee2e2;color:#991b1b' : '#d1fae5;color:#065f46'};font-weight:700;font-size:12px;padding:5px 10px;border-radius:999px">${r.estado === 'cancelada' ? 'RESERVA CANCELADA' : estadoTxt}</div>
+    <p style="font-size:15px;color:#292524;margin:16px 0 4px">Hola <strong>${esc(r.nombre)}</strong>, este es el comprobante de tu reserva.</p>
+    <p style="font-size:13px;color:#78716c;margin:0 0 14px">Código: <strong style="font-family:monospace;font-size:15px;color:#1d352c">${esc(r.codigo)}</strong></p>
+    <table style="width:100%;border-collapse:collapse">
+      ${fila('Cabaña', esc(r.cabana_nombre))}
+      ${fila('Llegada (check-in)', fechaCL(r.checkin))}
+      ${fila('Salida (check-out)', fechaCL(r.checkout))}
+      ${fila('Noches', r.noches)}
+      ${fila('Huéspedes', `${r.adultos} adulto${r.adultos > 1 ? 's' : ''}${r.ninos ? `, ${r.ninos} niño${r.ninos > 1 ? 's' : ''}` : ''}`)}
+      ${r.hora_llegada ? fila('Hora de llegada', esc(r.hora_llegada)) : ''}
+      ${fila('Total de la estadía', formatCLP(r.total), true)}
+      ${abonoDe(r) ? fila(r.abono_pagado ? `Abono recibido${r.abono_fecha ? ' (' + fechaCL(r.abono_fecha) + (r.abono_medio ? ', ' + esc(r.abono_medio) : '') + ')' : ''}` : 'Abono a pagar para reservar', '− ' + formatCLP(abonoDe(r))) : ''}
+      ${abonoDe(r) ? fila(r.saldo_pagado ? 'Saldo (pagado)' : 'Saldo a pagar al terminar la estadía', formatCLP(r.saldo_pagado ? 0 : saldoDe(r)), true) : ''}
+    </table>
+    ${aj.direccion ? `<p style="font-size:13px;color:#44403c;margin:18px 0 4px"><strong>Dirección:</strong> ${esc(aj.direccion)}</p>` : ''}
+    ${gps ? `<p style="margin:4px 0 0"><a href="${gps}" style="color:#34644e;font-size:13px;font-weight:700">Cómo llegar (Google Maps)</a></p>` : ''}
+    <p style="font-size:12px;color:#78716c;margin:18px 0 0">Al reservar aceptaste la política de uso y el contrato de reserva.
+      ${wa ? `Cualquier consulta, escríbenos por WhatsApp: <a href="https://wa.me/${wa}" style="color:#34644e">+${wa}</a>.` : ''}
+      ${aj.email ? `Correo: ${esc(aj.email)}.` : ''}</p>
+  </div>
+  <div style="background:#f5f5f4;color:#a8a29e;font-size:11px;padding:12px 24px;text-align:center">Emitido el ${new Date().toLocaleDateString('es-CL')} · ${sitio}</div>
+</div>`;
+}
+
+function verComprobante(r) {
+    const w = window.open('', '_blank');
+    if (!w) return showToast('El navegador bloqueó la ventana. Permite ventanas emergentes.', 'warning');
+    w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Comprobante ${esc(r.codigo)}</title><style>body{background:#f5f5f4;margin:0;padding:24px}@media print{.no-print{display:none}body{background:#fff;padding:0}}</style></head>
+        <body><div class="no-print" style="max-width:560px;margin:0 auto 12px;text-align:right">
+        <button onclick="print()" style="font:600 14px Arial;padding:10px 16px;border:0;border-radius:10px;background:#1d352c;color:#fff;cursor:pointer">Imprimir / Guardar PDF</button></div>
+        ${comprobanteHTML(r)}</body></html>`);
+    w.document.close();
+}
+
+// ---- Correo automático (Google Apps Script desde la cuenta Gmail del admin)
+function correoListo() { return !!(A.privado && /^https:\/\/script\.google(usercontent)?\.com\//.test(A.privado.correo_url || '') && A.privado.correo_clave); }
+
+function codigoScript(clave) {
+    return `// Correo de reservas de las cabañas — pegar en script.google.com
+const CLAVE = '${clave}';
+
+function doPost(e) {
+  try {
+    const d = JSON.parse(e.postData.contents);
+    if (d.clave !== CLAVE) return salida({ ok: false, error: 'clave incorrecta' });
+    if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(d.para || '')) return salida({ ok: false, error: 'correo no válido' });
+    const opciones = { to: d.para, subject: String(d.asunto || 'Reserva').slice(0, 200), htmlBody: String(d.html || ''), name: d.nombre || 'Reservas' };
+    if (d.responder) opciones.replyTo = d.responder;
+    MailApp.sendEmail(opciones);
+    return salida({ ok: true, quedan: MailApp.getRemainingDailyQuota() });
+  } catch (err) {
+    return salida({ ok: false, error: String(err) });
+  }
+}
+
+function doGet() { return salida({ ok: true, servicio: 'correo-cabanas' }); }
+
+function salida(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+`;
+}
+
+async function asegurarClaveCorreo() {
+    if (A.privado.correo_clave) return true;
+    const arr = new Uint8Array(18); crypto.getRandomValues(arr);
+    const clave = [...arr].map(b => b.toString(16).padStart(2, '0')).join('');
+    const { data, error } = await cabDb.from('cab_privado').upsert({ id: 1, correo_url: A.privado.correo_url || '', correo_clave: clave }).select().single();
+    if (error) { showToast(/cab_privado/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error), 'error'); return false; }
+    A.privado = data; return true;
+}
+
+function renderCorreo() {
+    const p = A.privado || {};
+    $('correo-url').value = p.correo_url || '';
+    $('correo-codigo').textContent = p.correo_clave ? codigoScript(p.correo_clave) : '(Pulsa "Copiar código" para generarlo)';
+    const e = $('correo-estado');
+    e.textContent = correoListo() ? 'Conectado' : 'Sin conectar';
+    e.className = 'chip ' + (correoListo() ? 'est-confirmada' : 'est-pendiente');
+}
+
+$('correo-copiar').addEventListener('click', async () => {
+    if (!await asegurarClaveCorreo()) return;
+    renderCorreo();
+    await copiarTexto(codigoScript(A.privado.correo_clave), 'Código copiado. Pégalo en script.google.com');
+});
+$('correo-guardar').addEventListener('click', async () => {
+    const url = $('correo-url').value.trim();
+    if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return showToast('La URL debe empezar con https://script.google.com/', 'warning');
+    if (!await asegurarClaveCorreo()) return;
+    const { data, error } = await cabDb.from('cab_privado').update({ correo_url: url }).eq('id', 1).select().single();
+    if (error) return showToast(msgError(error), 'error');
+    A.privado = data; renderCorreo();
+    showToast(url ? 'Correo conectado. Prueba con "Enviarme una prueba".' : 'Correo desconectado.');
+});
+$('correo-probar').addEventListener('click', async () => {
+    const { data } = await cabDb.auth.getSession();
+    const para = data.session && data.session.user.email;
+    const r = await enviarCorreo(para, 'Prueba del correo de reservas',
+        `<div style="font-family:Arial;padding:20px"><h2 style="color:#1d352c">¡Funciona!</h2><p>Así les llegarán los comprobantes a tus clientes.</p></div>`);
+    if (r.ok) showToast(`Correo de prueba enviado a ${para}. Revisa tu bandeja (y spam).`);
+});
+
+async function enviarCorreo(para, asunto, html) {
+    if (!correoListo()) { showToast('Primero conecta el correo automático en Contacto y textos.', 'warning'); return { ok: false }; }
+    try {
+        const resp = await fetch(A.privado.correo_url, {
+            method: 'POST',
+            body: JSON.stringify({ clave: A.privado.correo_clave, para, asunto, html,
+                                   nombre: (A.ajustes && A.ajustes.nombre_sitio) || 'Reservas', responder: (A.ajustes && A.ajustes.email) || '' })
+        });
+        const j = await resp.json();
+        if (!j.ok) {
+            showToast('No se pudo enviar el correo: ' + (j.error === 'clave incorrecta' ? 'el código pegado en Google no coincide; cópialo de nuevo.' : j.error), 'error');
+            return { ok: false };
+        }
+        return { ok: true };
+    } catch (err) {
+        showToast('No se pudo contactar el servicio de correo. Revisa la URL y que la implementación sea para "Cualquier persona".', 'error');
+        return { ok: false };
+    }
+}
+
+async function enviarComprobante(r) {
+    if (!r.email) return showToast('La reserva no tiene correo del cliente.', 'warning');
+    const sitio = (A.ajustes && A.ajustes.nombre_sitio) || 'Refugio del Llanquihue';
+    const asunto = `${r.estado === 'cancelada' ? 'Reserva cancelada' : 'Reserva confirmada'} ${r.codigo} — ${sitio}`;
+    const res = await enviarCorreo(r.email, asunto, comprobanteHTML(r));
+    if (!res.ok) return;
+    const { data } = await cabDb.from('cab_reservas').update({ comprobante_enviado_at: new Date().toISOString() }).eq('id', r.id).select().single();
+    if (data) Object.assign(r, data);
+    renderTodo();
+    showToast(`Comprobante enviado a ${r.email}`);
+}
 
 // ============================================================
 // RESEÑAS

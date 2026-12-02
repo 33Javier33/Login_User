@@ -64,6 +64,9 @@ create table if not exists public.cab_ajustes (
 alter table public.cab_ajustes enable row level security;
 -- Textos editables de la página (títulos, portada, horarios…)
 alter table public.cab_ajustes add column if not exists textos jsonb not null default '{}'::jsonb;
+-- Abono para reservar: % del total. Datos de transferencia que ve el huésped.
+alter table public.cab_ajustes add column if not exists abono_pct  int  not null default 30;
+alter table public.cab_ajustes add column if not exists datos_pago text not null default '';
 
 -- ── Cabañas ─────────────────────────────────────────────────────────────
 create table if not exists public.cab_cabanas (
@@ -134,6 +137,23 @@ create table if not exists public.cab_reservas (
 create index if not exists cab_reservas_cabana_fechas on public.cab_reservas (cabana_id, checkin, checkout);
 create index if not exists cab_reservas_estado on public.cab_reservas (estado);
 alter table public.cab_reservas enable row level security;
+-- Abono (se paga para reservar) y saldo (total - abono, al terminar la estadía)
+alter table public.cab_reservas add column if not exists abono_pct     int  not null default 0;
+alter table public.cab_reservas add column if not exists abono_monto   int  not null default 0;   -- lo que corresponde pagar
+alter table public.cab_reservas add column if not exists abono_pagado  int  not null default 0;   -- lo que efectivamente se recibió
+alter table public.cab_reservas add column if not exists abono_fecha   date;
+alter table public.cab_reservas add column if not exists abono_medio   text not null default '';
+alter table public.cab_reservas add column if not exists saldo_pagado  boolean not null default false;
+alter table public.cab_reservas add column if not exists comprobante_enviado_at timestamptz;
+
+-- Datos privados del admin (servicio de correo). Nadie más los puede leer.
+create table if not exists public.cab_privado (
+    id           int primary key default 1 check (id = 1),
+    correo_url   text not null default '',
+    correo_clave text not null default ''
+);
+alter table public.cab_privado enable row level security;
+insert into public.cab_privado (id) values (1) on conflict (id) do nothing;
 
 -- ── Reseñas (se publican solo cuando el administrador las aprueba) ──────
 create table if not exists public.cab_resenas (
@@ -172,6 +192,11 @@ create policy cab_enlaces_leer  on public.cab_enlaces for select to anon, authen
 create policy cab_enlaces_admin on public.cab_enlaces for all    to authenticated
     using (public.cab_es_admin()) with check (public.cab_es_admin());
 
+-- Datos privados: SOLO admin
+drop policy if exists cab_privado_admin on public.cab_privado;
+create policy cab_privado_admin on public.cab_privado for all to authenticated
+    using (public.cab_es_admin()) with check (public.cab_es_admin());
+
 -- Reservas: SOLO admin. El público crea con cab_crear_reserva().
 drop policy if exists cab_reservas_admin on public.cab_reservas;
 create policy cab_reservas_admin on public.cab_reservas for all to authenticated
@@ -206,8 +231,9 @@ revoke all on function public.cab_ocupacion() from public;
 grant execute on function public.cab_ocupacion() to anon, authenticated;
 
 -- Crear reserva desde la página pública
+drop function if exists public.cab_crear_reserva(jsonb);
 create or replace function public.cab_crear_reserva(p jsonb)
-returns table (codigo text, total int, noches int)
+returns table (codigo text, total int, noches int, abono_monto int, abono_pct int)
 language plpgsql security definer
 set search_path = public
 as $$
@@ -228,6 +254,8 @@ declare
     v_total    int;
     v_codigo   text;
     v_intentos int := 0;
+    v_pct      int := 0;
+    v_abono    int := 0;
 begin
     if coalesce((p->>'acepto_textos')::boolean, false) is not true then
         raise exception 'Debes aceptar la política de uso y el contrato de reserva.';
@@ -281,6 +309,8 @@ begin
 
     v_total := v_cab.precio_noche * v_noches + v_cab.aseo;
     select * into v_aj from public.cab_ajustes where id = 1;
+    v_pct   := least(greatest(coalesce(v_aj.abono_pct, 0), 0), 100);
+    v_abono := round(v_total * v_pct / 100.0)::int;
 
     loop
         v_codigo := 'RL-' || upper(substr(md5(gen_random_uuid()::text), 1, 6));
@@ -292,15 +322,17 @@ begin
     insert into public.cab_reservas (
         codigo, cabana_id, cabana_nombre, checkin, checkout, noches, hora_llegada,
         adultos, ninos, tinaja, nombre, telefono, email, notas, total,
-        estado, origen, acepto_textos, acepto_at, textos_version, contrato_snapshot
+        estado, origen, acepto_textos, acepto_at, textos_version, contrato_snapshot,
+        abono_pct, abono_monto
     ) values (
         v_codigo, v_cab.id, v_cab.nombre, v_in, v_out, v_noches, v_hora,
         v_adultos, v_ninos, coalesce((p->>'tinaja')::boolean, false), v_nombre, v_tel, v_email, v_notas, v_total,
         'pendiente', 'web', true, now(), v_aj.textos_actualizados,
-        coalesce(v_aj.politica_uso, '') || E'\n\n──────────\n\n' || coalesce(v_aj.contrato_reserva, '')
+        coalesce(v_aj.politica_uso, '') || E'\n\n──────────\n\n' || coalesce(v_aj.contrato_reserva, ''),
+        v_pct, v_abono
     );
 
-    return query select v_codigo, v_total, v_noches;
+    return query select v_codigo, v_total, v_noches, v_abono, v_pct;
 end;
 $$;
 revoke all on function public.cab_crear_reserva(jsonb) from public;

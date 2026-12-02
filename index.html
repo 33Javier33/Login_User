@@ -277,6 +277,16 @@
                             </div>
                             <span id="summary-total" class="text-2xl font-serif font-bold text-madera-300"></span>
                         </div>
+                        <div id="abono-box" data-b="b_res_abono" data-bl="Abono y saldo (resumen)" class="hidden space-y-2 pt-3 border-t border-bosque-700">
+                            <div class="flex justify-between text-madera-200">
+                                <span><span data-t="res_abono_lbl">Abono para reservar</span> (<span id="summary-abono-pct"></span>%)</span>
+                                <span id="summary-abono" class="font-bold"></span>
+                            </div>
+                            <div class="flex justify-between text-stone-300">
+                                <span data-t="res_saldo_lbl">Saldo, se paga al terminar la estadía</span>
+                                <span id="summary-saldo" class="font-medium text-white"></span>
+                            </div>
+                        </div>
                     </div>
                     <div data-b="b_res_nota" data-bl="Nota final del resumen" class="mt-6 flex items-center gap-3 text-xs text-stone-300 bg-bosque-800/50 p-3.5 rounded-xl">
                         <i class="fa-solid fa-shield-heart text-madera-400 text-base"></i>
@@ -452,7 +462,12 @@
                 <h3 data-t="x_ultimo_paso_avisanos_p_9a88" class="font-serif text-2xl font-bold text-bosque-950 mt-1">¡Último paso: avísanos por WhatsApp!</h3>
                 <p class="text-xs text-stone-500 mt-1"><span data-t="x_codigo_de_reserva_6da2">Código de reserva:</span> <strong id="modal-booking-code" class="text-bosque-900 font-mono text-sm"></strong></p>
             </div>
-            <div id="modal-summary-box" class="bg-stone-50 rounded-2xl p-4 border border-stone-200 space-y-2 text-xs sm:text-sm text-stone-700 mb-6"></div>
+            <div id="modal-summary-box" class="bg-stone-50 rounded-2xl p-4 border border-stone-200 space-y-2 text-xs sm:text-sm text-stone-700 mb-4"></div>
+            <div id="modal-pago-box" data-b="b_modal_pago" data-bl="Datos para pagar el abono (confirmación)" class="hidden bg-amber-50 rounded-2xl p-4 border border-amber-200 text-xs sm:text-sm text-amber-900 mb-6">
+                <p class="font-bold mb-1"><i class="fa-solid fa-money-bill-transfer mr-1"></i><span data-t="modal_pago_titulo">Para confirmar tu reserva, transfiere el abono a:</span></p>
+                <p id="modal-pago-datos" class="whitespace-pre-line"></p>
+                <p class="mt-2 text-[11px]"><span data-t="modal_pago_nota">Envíanos el comprobante por WhatsApp. Cuando lo recibamos, te llegará la confirmación a tu correo.</span></p>
+            </div>
             <div class="space-y-3">
                 <a id="modal-whatsapp-btn" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
                     <i class="fa-brands fa-whatsapp text-lg"></i><span data-t="x_enviar_solicitud_por_w_4567">Enviar Solicitud por WhatsApp al Anfitrión</span>
