@@ -241,6 +241,9 @@
                             <div class="flex items-center gap-2"><input id="aj-abono" type="number" min="0" max="100" step="1" class="campo" placeholder="30"><span class="font-bold">%</span></div>
                             <p class="text-[11px] text-stone-500 mt-1">Se paga para reservar y se descuenta del total. El resto (saldo) se paga al terminar la estadía. 0 = sin abono.</p>
                             <p id="aj-abono-ej" class="text-[11px] text-bosque-700 mt-1"></p>
+                                                    <label class="etiqueta mt-3">Plazo para subir el comprobante</label>
+                            <div class="flex items-center gap-2"><input id="aj-plazo" type="number" min="0" max="168" step="1" class="campo" placeholder="24"><span class="font-bold text-xs">horas</span></div>
+                            <p class="text-[11px] text-stone-500 mt-1">Si el cliente no sube el comprobante en ese plazo, la solicitud se anula sola y las fechas quedan libres (útil con mucha demanda). 0 = sin límite.</p>
                         </div>
                         <div class="md:col-span-2">
                             <label class="etiqueta">Datos para transferir el abono (los ve el huésped al reservar)</label>

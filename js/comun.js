@@ -64,7 +64,8 @@ function textoLegalHTML(texto, aj) {
     const reemplazos = {
         '{nombre_sitio}': (aj && aj.nombre_sitio) || 'el Refugio',
         '{whatsapp}': wa,
-        '{email}': (aj && aj.email) || 'nuestro correo'
+        '{email}': (aj && aj.email) || 'nuestro correo',
+        '{plazo_abono}': aj && Number(aj.plazo_abono_horas) > 0 ? `${aj.plazo_abono_horas} horas` : 'el plazo que indique el Anfitrión'
     };
     let t = String(texto || '');
     Object.entries(reemplazos).forEach(([k, v]) => { t = t.split(k).join(v); });

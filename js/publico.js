@@ -17,6 +17,16 @@ const estado = {
 };
 let ultimoResumen = '';
 
+// Identifica a este visitante mientras llena el formulario (para apartar fechas)
+const SESION = (() => {
+    let s = sessionStorage.getItem('cab-sesion');
+    if (!s) {
+        s = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/-/g, '');
+        sessionStorage.setItem('cab-sesion', s);
+    }
+    return s;
+})();
+
 const FOTO_VACIA = 'https://placehold.co/800x600/2a5040/eadcc3?text=Sin+foto';
 
 // ==================== CARGA ====================
@@ -25,7 +35,7 @@ async function cargarTodo() {
         cabDb.from('cab_ajustes').select('*').eq('id', 1).maybeSingle(),
         cabDb.from('cab_cabanas').select('*').eq('activa', true).order('orden').order('nombre'),
         cabDb.from('cab_enlaces').select('*').eq('activo', true).order('orden'),
-        cabDb.rpc('cab_ocupacion'),
+        cabDb.rpc('cab_ocupacion', { p_sesion: SESION }),
         cabDb.from('cab_resenas').select('id,nombre,cabana_nombre,calificacion,comentario,creado').eq('aprobada', true).order('creado', { ascending: false }).limit(30)
     ]);
     const err = aj.error || cabs.error || enl.error || ocu.error || res.error;
@@ -38,7 +48,7 @@ async function cargarTodo() {
 }
 
 async function recargarOcupacion() {
-    const { data, error } = await cabDb.rpc('cab_ocupacion');
+    const { data, error } = await cabDb.rpc('cab_ocupacion', { p_sesion: SESION });
     if (!error) estado.ocupacion = data || [];
 }
 
@@ -266,6 +276,7 @@ document.getElementById('cabins-grid').addEventListener('click', ev => {
         document.getElementById('cabin-select').value = id;
         actualizarGuests();
         actualizarResumen();
+        pedirRetencion();
         document.getElementById('agendar').scrollIntoView({ behavior: 'smooth' });
     }
 });
@@ -364,8 +375,79 @@ function ocupadasDe(cabanaId) {
     return estado.ocupacion.filter(o => o.cabana_id === cabanaId);
 }
 function chocaFechas(cabanaId, ini, fin) {
-    return ocupadasDe(cabanaId).some(o => ini < o.checkout && fin > o.checkin);
+    // Devuelve la ocupación que choca (reservada o en proceso por otra persona), o null
+    const l = ocupadasDe(cabanaId).filter(o => ini < o.checkout && fin > o.checkin);
+    return l.find(o => o.tipo !== 'en_proceso') || l[0] || null;
 }
+
+// ==================== APARTAR FECHAS MIENTRAS SE LLENA EL FORMULARIO ====================
+// Cuando el visitante elige cabaña y fechas, se las apartamos 10 minutos para que
+// nadie más las tome mientras escribe sus datos. Si otra persona ya las apartó o
+// reservó, se avisa al instante (también si pasa mientras está escribiendo).
+let interactuo = false, _timerRet = null, _retencion = null;   // { clave, expira }
+function claveSeleccion() {
+    const c = cabanaSel();
+    const ci = document.getElementById('checkin-date').value, co = document.getElementById('checkout-date').value;
+    return c && ci && co && co > ci ? `${c.id}|${ci}|${co}` : '';
+}
+function minutosHasta(f) { return Math.max(1, Math.ceil((new Date(f) - Date.now()) / 60000)); }
+
+function pintarEstadoSeleccion() {
+    const el = document.getElementById('retencion-estado');
+    const btn = document.getElementById('booking-submit');
+    const c = cabanaSel();
+    const ci = document.getElementById('checkin-date').value, co = document.getElementById('checkout-date').value;
+    const choque = c && ci && co && co > ci ? chocaFechas(c.id, ci, co) : null;
+    let html = '', cls = '';
+    if (choque && choque.tipo === 'en_proceso') {
+        cls = 'bg-amber-100 border border-amber-300 text-amber-900';
+        html = `<i class="fa-solid fa-user-clock mt-0.5"></i><span>Otra persona está reservando estas fechas en este momento. Se liberan en unos ${minutosHasta(choque.expira)} min si no completa su reserva. Puedes elegir otras fechas u otra cabaña.</span>`;
+    } else if (choque) {
+        cls = 'bg-red-50 border border-red-200 text-red-800';
+        html = `<i class="fa-solid fa-calendar-xmark mt-0.5"></i><span>Estas fechas ya están reservadas en ${esc(c.nombre)}. Elige otras fechas u otra cabaña.</span>`;
+    } else if (_retencion && _retencion.clave === claveSeleccion() && new Date(_retencion.expira) > Date.now()) {
+        cls = 'bg-emerald-50 border border-emerald-200 text-emerald-800';
+        html = `<i class="fa-solid fa-lock mt-0.5"></i><span>Te guardamos estas fechas por ${minutosHasta(_retencion.expira)} min mientras completas tus datos.</span>`;
+    }
+    el.className = html ? `mt-2 p-3 rounded-xl text-xs font-semibold flex items-start gap-2 ${cls}` : 'hidden';
+    el.innerHTML = html;
+    btn.classList.toggle('opacity-60', !!choque);
+}
+
+async function retenerSeleccion() {
+    if (!interactuo || MODO_EDITOR) return;
+    const clave = claveSeleccion();
+    if (!clave) return;
+    const [cab, ci, co] = clave.split('|');
+    if (chocaFechas(cab, ci, co)) { _retencion = null; pintarEstadoSeleccion(); return; }
+    try {
+        const { data, error } = await cabDb.rpc('cab_retener', { p_sesion: SESION, p_cabana: cab, p_checkin: ci, p_checkout: co });
+        if (error) throw error;
+        const r = data && data[0];
+        if (r && r.ok) {
+            const nueva = !_retencion || _retencion.clave !== clave;
+            _retencion = { clave, expira: r.expira };
+            if (nueva) avisarCambio('retencion');     // los demás lo ven al instante
+        } else {
+            _retencion = null;
+            await recargarOcupacion();               // trae quién la tiene
+            actualizarResumen();
+        }
+    } catch (e) { /* si falla, igual protege el envío final */ }
+    pintarEstadoSeleccion();
+}
+function pedirRetencion() { interactuo = true; clearTimeout(_timerRet); _timerRet = setTimeout(retenerSeleccion, 400); }
+// renovar mientras la persona sigue en la página
+setInterval(() => { if (_retencion && !document.hidden) retenerSeleccion(); else pintarEstadoSeleccion(); }, 60000);
+// al salir, soltar las fechas para los demás
+window.addEventListener('pagehide', () => {
+    if (!_retencion) return;
+    try {
+        fetch(`${CAB_SB_URL}/rest/v1/rpc/cab_retener`, { method: 'POST', keepalive: true,
+            headers: { apikey: CAB_SB_KEY, Authorization: `Bearer ${CAB_SB_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_sesion: SESION, p_cabana: null, p_checkin: null, p_checkout: null }) });
+    } catch (e) {}
+});
 
 function actualizarResumen() {
     const c = cabanaSel();
@@ -385,9 +467,12 @@ function actualizarResumen() {
     const ocup = ocupadasDe(c.id);
     const aviso = document.getElementById('blocked-dates-text');
     if (ocup.length) {
-        aviso.innerHTML = `<strong>Fechas ya tomadas en ${esc(c.nombre)}:</strong> ` +
-            ocup.map(o => `${fechaCL(o.checkin)} al ${fechaCL(o.checkout)}`).join(', ') +
-            '. (La salida de un huésped puede coincidir con tu llegada.)';
+        const res = ocup.filter(o => o.tipo !== 'en_proceso'), proc = ocup.filter(o => o.tipo === 'en_proceso');
+        aviso.innerHTML = (res.length ? `<strong>Fechas ya tomadas en ${esc(c.nombre)}:</strong> ` +
+            res.map(o => `${fechaCL(o.checkin)} al ${fechaCL(o.checkout)}`).join(', ') + '. ' : '') +
+            (proc.length ? `<br><strong>Alguien está reservando ahora:</strong> ` +
+            proc.map(o => `${fechaCL(o.checkin)} al ${fechaCL(o.checkout)}`).join(', ') + '. ' : '') +
+            '(La salida de un huésped puede coincidir con tu llegada.)';
     } else {
         aviso.textContent = `Todas las fechas próximas están disponibles para ${c.nombre}.`;
     }
@@ -410,6 +495,7 @@ function actualizarResumen() {
     document.getElementById('summary-abono-pct').textContent = pct;
     document.getElementById('summary-abono').textContent = formatCLP(abono);
     document.getElementById('summary-saldo').textContent = formatCLP(total - abono);
+    pintarEstadoSeleccion();
 }
 
 function mostrarError(msg) {
@@ -435,14 +521,18 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         telefono: document.getElementById('guest-phone').value.trim(),
         email: document.getElementById('guest-email').value.trim(),
         notas: document.getElementById('guest-notes').value.trim(),
-        acepto_textos: document.getElementById('accept-terms').checked
+        acepto_textos: document.getElementById('accept-terms').checked,
+        sesion: SESION
     };
 
     // Validaciones rápidas (el servidor vuelve a validar todo)
     if (!datos.checkin || !datos.checkout) return mostrarError('Indica las fechas de llegada y salida.');
     if (datos.checkout <= datos.checkin) return mostrarError('La fecha de salida debe ser al menos un día posterior a la llegada.');
     if (datos.adultos + datos.ninos > c.capacidad) return mostrarError(`${c.nombre} tiene capacidad máxima para ${c.capacidad} personas.`);
-    if (chocaFechas(c.id, datos.checkin, datos.checkout)) return mostrarError(`Las fechas se cruzan con otra reserva en ${c.nombre}. Elige otro rango.`);
+    const choque = chocaFechas(c.id, datos.checkin, datos.checkout);
+    if (choque) return mostrarError(choque.tipo === 'en_proceso'
+        ? `Otra persona está reservando esas fechas en ${c.nombre} en este momento. Elige otras o espera unos minutos.`
+        : `Las fechas se cruzan con otra reserva en ${c.nombre}. Elige otro rango.`);
     if (datos.nombre.length < 3) return mostrarError('Ingresa tu nombre y apellido.');
     if (soloDigitos(datos.telefono).length < 8) return mostrarError('Ingresa un teléfono válido, idealmente con código de país (+56 9 ...).');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(datos.email)) return mostrarError('Ingresa un correo electrónico válido.');
@@ -464,6 +554,7 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         await recargarOcupacion();
         actualizarGuests();
         actualizarResumen();
+        _retencion = null; interactuo = false;
         avisarCambio('reservas');
     } catch (err) {
         mostrarError(msgError(err));
@@ -505,6 +596,9 @@ function mostrarConfirmacion(b) {
     pagoBox.classList.toggle('hidden', !b.abono_monto);
     ultimaReserva = { codigo: b.codigo, telefono: b.telefono };
     document.getElementById('modal-abono-estado').textContent = '';
+    const plazo = Number(aj.plazo_abono_horas) || 0;
+    document.getElementById('modal-plazo').textContent = plazo
+        ? `⏱ Tienes ${plazo} horas para subir el comprobante. Si no llega, la solicitud se anula sola y las fechas se liberan.` : '';
     document.getElementById('modal-pago-datos').textContent = datosPago;
 
     ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
@@ -846,12 +940,16 @@ window.addEventListener('DOMContentLoaded', async () => {
     actualizarResumen();
     _firmaContenido = firma();
     escucharCambios();
+    // empezar a escribir los datos también cuenta como "estoy reservando"
+    ['guest-name', 'guest-phone', 'guest-email'].forEach(id => document.getElementById(id)
+        .addEventListener('input', () => { if (!_retencion) pedirRetencion(); }, { once: true }));
     document.dispatchEvent(new Event('cab:lista'));
 
     ['cabin-select', 'checkin-date', 'checkout-date', 'arrival-time', 'adults-count', 'children-count'].forEach(id => {
         document.getElementById(id).addEventListener('change', () => {
             if (id === 'cabin-select') actualizarGuests();
             actualizarResumen();
+            if (['cabin-select', 'checkin-date', 'checkout-date'].includes(id)) pedirRetencion();
         });
     });
 });

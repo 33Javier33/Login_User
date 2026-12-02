@@ -86,6 +86,7 @@ $('btn-salir').addEventListener('click', async () => {
 // nativos de la tabla si está publicada en Realtime. Respaldo: cada minuto.
 let _timerRes = null, _escuchando = false;
 async function recargarReservas() {
+    try { await cabDb.rpc('cab_limpiar_vencidas'); } catch (e) {}
     const antes = new Set(A.reservas.map(r => r.id));
     const { data, error } = await cabDb.from('cab_reservas').select('*').order('checkin');
     if (error || !data) return;
@@ -111,6 +112,7 @@ function escucharReservas() {
 
 // ==================== CARGA ====================
 async function cargarTodo() {
+    try { await cabDb.rpc('cab_limpiar_vencidas'); } catch (e) { /* base sin actualizar: se sigue igual */ }
     const [cab, res, enl, aj, rese] = await Promise.all([
         cabDb.from('cab_cabanas').select('*').order('orden').order('nombre'),
         cabDb.from('cab_reservas').select('*').order('checkin'),
@@ -904,6 +906,7 @@ function renderAjustes() {
     $('aj-politica').value = a.politica_uso || '';
     $('aj-contrato').value = a.contrato_reserva || '';
     $('aj-abono').value = a.abono_pct ?? 30;
+    $('aj-plazo').value = a.plazo_abono_horas ?? 24;
     $('aj-datos-pago').value = a.datos_pago || '';
     ejemploAbono();
     renderCorreo();
@@ -934,7 +937,8 @@ $('form-ajustes').addEventListener('submit', e => {
         direccion: $('aj-direccion').value.trim(), gps_lat: num($('aj-lat').value), gps_lng: num($('aj-lng').value),
         politica_uso: $('aj-politica').value.replace(/\r/g, ''), contrato_reserva: $('aj-contrato').value.replace(/\r/g, ''),
         abono_pct: Math.min(Math.max(parseInt($('aj-abono').value, 10) || 0, 0), 100),
-        datos_pago: $('aj-datos-pago').value.replace(/\r/g, '').trim()
+        datos_pago: $('aj-datos-pago').value.replace(/\r/g, '').trim(),
+        plazo_abono_horas: Math.min(Math.max(parseInt($('aj-plazo').value, 10) || 0, 0), 168)
     };
     if (d.abono_pct && !d.datos_pago && !confirm('Pediste un abono pero no pusiste los datos para transferir. ¿Guardar igual?')) return;
     const textosCambian = A.ajustes && (d.politica_uso !== (A.ajustes.politica_uso || '') || d.contrato_reserva !== (A.ajustes.contrato_reserva || ''));
@@ -1241,7 +1245,9 @@ function saldoDe(r) { return Math.max((r.total || 0) - abonoDe(r), 0); }
 
 function lineaCancelacion(r) {
     if (r.estado !== 'cancelada' || !r.cancelada_por) return '';
-    const quien = r.cancelada_por === 'cliente' ? 'Cancelada <strong>por el cliente</strong>' : 'Cancelada por ti';
+    const quien = r.cancelada_por === 'cliente' ? 'Cancelada <strong>por el cliente</strong>'
+                : r.cancelada_por === 'sistema' ? '<strong>Anulada automáticamente</strong> (no llegó el comprobante del abono a tiempo)'
+                : 'Cancelada por ti';
     const cuando = r.cancelada_at ? ' el ' + new Date(r.cancelada_at).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
     let abono = '';
     if (r.abono_pagado) {

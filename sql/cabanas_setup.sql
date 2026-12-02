@@ -67,6 +67,8 @@ alter table public.cab_ajustes add column if not exists textos jsonb not null de
 -- Abono para reservar: % del total. Datos de transferencia que ve el huésped.
 alter table public.cab_ajustes add column if not exists abono_pct  int  not null default 30;
 alter table public.cab_ajustes add column if not exists datos_pago text not null default '';
+-- Horas que tiene el cliente para subir el comprobante del abono (0 = sin límite)
+alter table public.cab_ajustes add column if not exists plazo_abono_horas int not null default 24;
 
 -- ── Cabañas ─────────────────────────────────────────────────────────────
 create table if not exists public.cab_cabanas (
@@ -225,19 +227,108 @@ create policy cab_resenas_admin  on public.cab_resenas for all    to authenticat
 -- ═══════════════════════════════════════════════════════════════════════
 
 -- Fechas ocupadas (sin datos personales)
-create or replace function public.cab_ocupacion()
-returns table (cabana_id text, checkin date, checkout date)
-language sql stable security definer
+-- ═══════════════════════════════════════════════════════════════════════
+-- MUCHA DEMANDA: varias personas eligiendo las mismas fechas a la vez
+--  1) Quien elige primero unas fechas se las "aparta" 10 minutos mientras
+--     llena el formulario (cab_retener). Los demás las ven "en proceso".
+--  2) Una solicitud sin comprobante de abono se anula sola al vencer el
+--     plazo (cab_ajustes.plazo_abono_horas) y las fechas se liberan.
+--  3) cab_crear_reserva vuelve a revisar todo bajo un candado por cabaña:
+--     aunque dos personas envíen en el mismo segundo, solo una gana.
+-- ═══════════════════════════════════════════════════════════════════════
+create table if not exists public.cab_retenciones (
+    sesion     text primary key,
+    cabana_id  text not null references public.cab_cabanas(id) on delete cascade,
+    checkin    date not null,
+    checkout   date not null,
+    expira     timestamptz not null
+);
+alter table public.cab_retenciones enable row level security;   -- sin políticas: solo por funciones
+create index if not exists cab_retenciones_cab on public.cab_retenciones (cabana_id, checkin, checkout);
+
+create or replace function public.cab_limpiar_vencidas()
+returns void language plpgsql security definer set search_path = public as $$
+declare v_horas int;
+begin
+    delete from public.cab_retenciones where expira < now();
+    select coalesce(plazo_abono_horas, 0) into v_horas from public.cab_ajustes where id = 1;
+    if v_horas > 0 then
+        update public.cab_reservas
+           set estado = 'cancelada', cancelada_por = 'sistema', cancelada_at = now(),
+               motivo_cancelacion = 'No se recibió el comprobante del abono dentro de ' || v_horas || ' horas'
+         where estado = 'pendiente' and origen = 'web' and abono_monto > 0
+           and coalesce(abono_comprobante, '') = '' and coalesce(abono_pagado, 0) = 0
+           and creado < now() - make_interval(hours => v_horas);
+    end if;
+end;
+$$;
+revoke all on function public.cab_limpiar_vencidas() from public;
+grant execute on function public.cab_limpiar_vencidas() to anon, authenticated;
+
+-- Fechas ocupadas (sin datos personales). tipo = 'reservada' | 'en_proceso'
+drop function if exists public.cab_ocupacion();
+drop function if exists public.cab_ocupacion(text);
+create or replace function public.cab_ocupacion(p_sesion text default null)
+returns table (cabana_id text, checkin date, checkout date, tipo text, expira timestamptz)
+language plpgsql security definer
 set search_path = public
 as $$
-    select r.cabana_id, r.checkin, r.checkout
+begin
+    perform public.cab_limpiar_vencidas();
+    return query
+    select r.cabana_id, r.checkin, r.checkout, 'reservada'::text, null::timestamptz
       from public.cab_reservas r
      where r.estado in ('pendiente','confirmada')
        and r.checkout >= (now() at time zone 'America/Santiago')::date
-     order by r.cabana_id, r.checkin;
+    union all
+    select h.cabana_id, h.checkin, h.checkout, 'en_proceso'::text, h.expira
+      from public.cab_retenciones h
+     where h.expira > now() and h.sesion is distinct from p_sesion
+     order by 1, 2;
+end;
 $$;
-revoke all on function public.cab_ocupacion() from public;
-grant execute on function public.cab_ocupacion() to anon, authenticated;
+revoke all on function public.cab_ocupacion(text) from public;
+grant execute on function public.cab_ocupacion(text) to anon, authenticated;
+
+-- Apartar fechas mientras se llena el formulario (10 min). p_cabana null = soltar.
+create or replace function public.cab_retener(p_sesion text, p_cabana text, p_checkin date, p_checkout date)
+returns table (ok boolean, motivo text, expira timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare v_exp timestamptz := now() + interval '10 minutes';
+begin
+    if coalesce(length(p_sesion), 0) not between 16 and 64 then raise exception 'sesión no válida'; end if;
+    if p_cabana is null or p_checkin is null or p_checkout is null or p_checkout <= p_checkin
+       or p_checkin < (now() at time zone 'America/Santiago')::date or p_checkout - p_checkin > 60 then
+        delete from public.cab_retenciones where sesion = p_sesion;
+        return query select true, ''::text, null::timestamptz; return;
+    end if;
+    perform pg_advisory_xact_lock(hashtext('cab_reserva_' || p_cabana));
+    perform public.cab_limpiar_vencidas();
+    if exists (select 1 from public.cab_reservas r
+                where r.cabana_id = p_cabana and r.estado in ('pendiente','confirmada')
+                  and r.checkin < p_checkout and r.checkout > p_checkin) then
+        delete from public.cab_retenciones where sesion = p_sesion;
+        return query select false, 'reservada'::text, null::timestamptz; return;
+    end if;
+    if exists (select 1 from public.cab_retenciones h
+                where h.cabana_id = p_cabana and h.sesion <> p_sesion and h.expira > now()
+                  and h.checkin < p_checkout and h.checkout > p_checkin) then
+        delete from public.cab_retenciones where sesion = p_sesion;
+        return query select false, 'en_proceso'::text,
+            (select min(h.expira) from public.cab_retenciones h
+              where h.cabana_id = p_cabana and h.sesion <> p_sesion and h.expira > now()
+                and h.checkin < p_checkout and h.checkout > p_checkin);
+        return;
+    end if;
+    insert into public.cab_retenciones as h (sesion, cabana_id, checkin, checkout, expira)
+    values (p_sesion, p_cabana, p_checkin, p_checkout, v_exp)
+    on conflict (sesion) do update set cabana_id = excluded.cabana_id, checkin = excluded.checkin,
+                                       checkout = excluded.checkout, expira = excluded.expira;
+    return query select true, ''::text, v_exp;
+end;
+$$;
+revoke all on function public.cab_retener(text, text, date, date) from public;
+grant execute on function public.cab_retener(text, text, date, date) to anon, authenticated;
 
 -- Crear reserva desde la página pública
 drop function if exists public.cab_crear_reserva(jsonb);
@@ -307,13 +398,21 @@ begin
         raise exception 'Ya tienes varias solicitudes pendientes. Escríbenos por WhatsApp para confirmarlas.';
     end if;
 
-    -- Evitar dos reservas simultáneas de la misma cabaña
+    -- Evitar dos reservas simultáneas de la misma cabaña (candado por cabaña)
     perform pg_advisory_xact_lock(hashtext('cab_reserva_' || v_cab.id));
+    perform public.cab_limpiar_vencidas();
     if exists (select 1 from public.cab_reservas r
                 where r.cabana_id = v_cab.id
                   and r.estado in ('pendiente','confirmada')
                   and r.checkin < v_out and r.checkout > v_in) then
-        raise exception 'Esas fechas ya están tomadas en %. Elige otro rango.', v_cab.nombre;
+        raise exception 'Lo sentimos: otra persona acaba de reservar esas fechas en %. Elige otro rango.', v_cab.nombre;
+    end if;
+    -- Fechas apartadas por OTRA persona que está llenando el formulario
+    if exists (select 1 from public.cab_retenciones h
+                where h.cabana_id = v_cab.id and h.expira > now()
+                  and h.sesion is distinct from nullif(p->>'sesion', '')
+                  and h.checkin < v_out and h.checkout > v_in) then
+        raise exception 'Otra persona está reservando esas fechas en % en este momento. Elige otras o espera unos minutos.', v_cab.nombre;
     end if;
 
     v_total := v_cab.precio_noche * v_noches + v_cab.aseo;
@@ -341,6 +440,7 @@ begin
         v_pct, v_abono
     );
 
+    delete from public.cab_retenciones where sesion = nullif(p->>'sesion', '');
     return query select v_codigo, v_total, v_noches, v_abono, v_pct;
 end;
 $$;
@@ -491,6 +591,7 @@ Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a l
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
 Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
 Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
+Después de enviar la solicitud, el Huésped tiene {plazo_abono} para subir el comprobante del abono. Si no lo hace, la solicitud se anula automáticamente y las fechas quedan libres para otras personas.
 
 ## 6. Cuidado de la cabaña
 El Huésped se compromete a usar la cabaña, la tinaja y el equipamiento con cuidado, y responde por los daños causados durante su estadía. No se permite fumar dentro de la cabaña ni hacer fuego fuera de los lugares habilitados.
@@ -603,15 +704,21 @@ El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o a
 Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
 Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
-Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.$c$)
+Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
+Después de enviar la solicitud, el Huésped tiene {plazo_abono} para subir el comprobante del abono. Si no lo hace, la solicitud se anula automáticamente y las fechas quedan libres para otras personas.$c$)
          else contrato_reserva || E'\n\n' || $c$## 5. Abono, cancelación y devolución del abono
 Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
 El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
 Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
 Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
-Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.$c$ end
+Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
+Después de enviar la solicitud, el Huésped tiene {plazo_abono} para subir el comprobante del abono. Si no lo hace, la solicitud se anula automáticamente y las fechas quedan libres para otras personas.$c$ end
  where id = 1 and contrato_reserva not like '%Abono, cancelación y devolución del abono%';
+update public.cab_ajustes
+   set contrato_reserva = replace(contrato_reserva, $c$Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.$c$, $c$Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
+Después de enviar la solicitud, el Huésped tiene {plazo_abono} para subir el comprobante del abono. Si no lo hace, la solicitud se anula automáticamente y las fechas quedan libres para otras personas.$c$)
+ where id = 1 and contrato_reserva like '%Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.%' and contrato_reserva not like '%{plazo_abono}%';
 update public.cab_ajustes
    set politica_uso = politica_uso || E'\n\n' || $c$## 7. Cancelaciones y abono
 Cancelando con 24 horas o más antes de la llegada (check-in 15:00), se devuelve el abono completo. Con menos de 24 horas, o el mismo día, el abono no se devuelve. El detalle está en el Contrato de reserva.$c$
@@ -760,7 +867,13 @@ begin
             '/admin.html#reservas', 'abono-' || new.codigo);
     end if;
     if new.estado is distinct from old.estado then
-        if new.estado = 'cancelada' and new.cancelada_por = 'cliente' then
+        if new.estado = 'cancelada' and new.cancelada_por = 'sistema' then
+            perform public.cab_enviar_aviso('admin', null, 'Solicitud anulada: no llegó el abono',
+                new.nombre || ' · ' || new.cabana_nombre || ' · ' || v_fecha || '. Las fechas quedaron libres.',
+                '/admin.html#reservas', 'venc-' || new.codigo);
+            perform public.cab_enviar_aviso('cliente', new.id, 'Tu solicitud de reserva se anuló',
+                'No recibimos el comprobante del abono a tiempo. Puedes volver a reservar si aún hay fechas.', '/', 'tu-' || new.codigo);
+        elsif new.estado = 'cancelada' and new.cancelada_por = 'cliente' then
             perform public.cab_enviar_aviso('admin', null, 'El cliente CANCELÓ su reserva',
                 new.nombre || ' · ' || new.cabana_nombre || ' · ' || v_fecha ||
                 case when new.reembolso_corresponde is true then ' · Avisó con 24 h o más: corresponde DEVOLVER el abono.'

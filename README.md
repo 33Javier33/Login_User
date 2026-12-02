@@ -88,6 +88,15 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   mismo día, no. La regla está en el contrato, la política, el formulario,
   el comprobante y los mensajes; el admin ve si corresponde devolver y marca
   "Ya lo devolví".
+- **Mucha demanda (varias personas eligiendo las mismas fechas)**:
+  1. Quien elige primero cabaña y fechas se las aparta 10 minutos mientras
+     llena el formulario (`cab_retener`); los demás ven al instante "otra
+     persona está reservando estas fechas" y no pueden enviarlas.
+  2. Si el cliente no sube el comprobante dentro del plazo (Contacto y textos
+     → *Plazo para subir el comprobante*, 24 h por defecto), la solicitud se
+     anula sola y las fechas se liberan (se avisa al admin y al cliente).
+  3. Al enviar, la base vuelve a revisar todo con un candado por cabaña: si
+     dos personas envían en el mismo segundo, solo una queda.
 - **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
   eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
   muestra todos sus datos; pinchar un día libre crea una reserva ese día.
