@@ -19,7 +19,7 @@
     <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- ==================== NAVEGACIÓN ==================== -->
-    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+    <header data-tg="Encabezado" class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between items-center h-20">
                 <a href="#" class="flex items-center gap-3 group">
@@ -28,14 +28,14 @@
                     </div>
                     <div>
                         <span class="js-nombre-sitio font-serif font-bold text-lg sm:text-xl text-bosque-950 tracking-tight block leading-none">Refugio del Llanquihue</span>
-                        <span class="text-xs text-stone-500 font-medium tracking-wide">Puerto Varas • Los Lagos</span>
+                        <span data-t="enc_sub" data-tl="Texto bajo el nombre" class="text-xs text-stone-500 font-medium tracking-wide">Puerto Varas • Los Lagos</span>
                     </div>
                 </a>
                 <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
-                    <a href="#cabanas" class="hover:text-bosque-700 transition">Nuestras Cabañas</a>
-                    <a href="#ubicacion" class="hover:text-bosque-700 transition">Cómo Llegar</a>
-                    <a href="#resenas" class="hover:text-bosque-700 transition">Comentarios</a>
-                    <button type="button" onclick="abrirLegal('politica')" class="hover:text-bosque-700 transition">Políticas</button>
+                    <a data-t="nav_cabanas" data-tl="Menú: cabañas" href="#cabanas" class="hover:text-bosque-700 transition">Nuestras Cabañas</a>
+                    <a data-t="nav_ubicacion" data-tl="Menú: cómo llegar" href="#ubicacion" class="hover:text-bosque-700 transition">Cómo Llegar</a>
+                    <a data-t="nav_resenas" data-tl="Menú: comentarios" href="#resenas" class="hover:text-bosque-700 transition">Comentarios</a>
+                    <button data-t="nav_politicas" data-tl="Menú: políticas" type="button" onclick="abrirLegal('politica')" class="hover:text-bosque-700 transition">Políticas</button>
                 </nav>
                 <div class="flex items-center gap-2 sm:gap-3">
                     <a id="nav-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition" title="Escríbenos por WhatsApp">
@@ -43,7 +43,7 @@
                         <span class="hidden sm:inline">WhatsApp</span>
                     </a>
                     <a href="#agendar" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-bosque-800 hover:bg-bosque-900 shadow-sm transition">
-                        <span>Reservar</span>
+                        <span data-t="enc_btn" data-tl="Botón reservar (arriba)">Reservar</span>
                         <i class="fa-solid fa-arrow-right text-xs"></i>
                     </a>
                 </div>
@@ -52,7 +52,7 @@
     </header>
 
     <!-- ==================== HERO ==================== -->
-    <section class="relative min-h-[78vh] flex items-center justify-center overflow-hidden">
+    <section data-tg="Portada (inicio)" class="relative min-h-[78vh] flex items-center justify-center overflow-hidden">
         <img id="hero-img" src="https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1920&q=80"
              alt="Cabaña en el bosque del sur de Chile"
              onerror="this.onerror=null;this.src='https://placehold.co/1920x1080/1d352c/eadcc3?text=Refugio+del+Llanquihue'"
@@ -62,54 +62,54 @@
         <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center text-white py-16">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-madera-100 text-xs sm:text-sm font-medium mb-6">
                 <i class="fa-solid fa-location-dot text-madera-300"></i>
-                <span>Km 14 Ruta 225, Camino a Ensenada • Puerto Varas</span>
+                <span data-t="hero_ubic" data-tl="Etiqueta de ubicación">Km 14 Ruta 225, Camino a Ensenada • Puerto Varas</span>
             </div>
-            <h1 class="font-serif text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-tight mb-6">
+            <h1 data-t="hero_titulo" data-tl="Título principal" class="font-serif text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-tight mb-6">
                 Tu descanso entre el bosque nativo y el volcán Osorno
             </h1>
-            <p class="max-w-2xl mx-auto text-base sm:text-lg text-stone-200 mb-10 leading-relaxed">
+            <p data-t="hero_texto" data-tl="Texto principal" class="max-w-2xl mx-auto text-base sm:text-lg text-stone-200 mb-10 leading-relaxed">
                 Cabañas de arquitectura patagónica equipadas con tinaja caliente privada, combustión lenta y conexión Starlink. Elige tus fechas y coordina tu reserva directamente por WhatsApp.
             </p>
             <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <a href="#agendar" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-madera-500 hover:bg-madera-600 text-white font-semibold text-base shadow-lg shadow-black/25 transition flex items-center justify-center gap-2">
-                    <i class="fa-regular fa-clock"></i><span>Solicitar Reserva</span>
+                    <i class="fa-regular fa-clock"></i><span data-t="hero_btn1" data-tl="Botón 1">Solicitar Reserva</span>
                 </a>
                 <a href="#cabanas" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-semibold text-base transition flex items-center justify-center gap-2">
-                    <span>Explorar Cabañas</span><i class="fa-solid fa-chevron-down text-xs"></i>
+                    <span data-t="hero_btn2" data-tl="Botón 2">Explorar Cabañas</span><i class="fa-solid fa-chevron-down text-xs"></i>
                 </a>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto mt-14 pt-8 border-t border-white/20 text-left sm:text-center">
                 <div>
                     <p class="text-2xl font-serif font-bold text-madera-200" id="hero-rating">—</p>
-                    <p class="text-xs text-stone-300" id="hero-rating-label">Valoración Huéspedes</p>
+                    <p data-t="hero_d1_txt" data-tl="Dato 1 (texto bajo la nota)" class="text-xs text-stone-300" id="hero-rating-label">Valoración Huéspedes</p>
                 </div>
                 <div>
-                    <p class="text-2xl font-serif font-bold text-madera-200">15:00 - 22:00</p>
-                    <p class="text-xs text-stone-300">Check-in Flexible</p>
+                    <p data-t="hero_d2" data-tl="Dato 2" class="text-2xl font-serif font-bold text-madera-200">15:00 - 22:00</p>
+                    <p data-t="hero_d2_txt" data-tl="Dato 2 (texto)" class="text-xs text-stone-300">Check-in Flexible</p>
                 </div>
                 <div>
-                    <p class="text-2xl font-serif font-bold text-madera-200">Tinaja Privada</p>
-                    <p class="text-xs text-stone-300">Agua caliente lista</p>
+                    <p data-t="hero_d3" data-tl="Dato 3" class="text-2xl font-serif font-bold text-madera-200">Tinaja Privada</p>
+                    <p data-t="hero_d3_txt" data-tl="Dato 3 (texto)" class="text-xs text-stone-300">Agua caliente lista</p>
                 </div>
                 <div>
-                    <p class="text-2xl font-serif font-bold text-madera-200">Starlink</p>
-                    <p class="text-xs text-stone-300">Wi-Fi Alta Velocidad</p>
+                    <p data-t="hero_d4" data-tl="Dato 4" class="text-2xl font-serif font-bold text-madera-200">Starlink</p>
+                    <p data-t="hero_d4_txt" data-tl="Dato 4 (texto)" class="text-xs text-stone-300">Wi-Fi Alta Velocidad</p>
                 </div>
             </div>
         </div>
     </section>
 
     <!-- ==================== CABAÑAS ==================== -->
-    <section id="cabanas" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section data-tg="Sección Cabañas" id="cabanas" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
             <div>
-                <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Alojamiento Austral</span>
-                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Nuestras Cabañas</h2>
-                <p class="text-stone-600 mt-2 max-w-2xl">Haz clic en las fotografías para ampliar la galería o selecciona una cabaña para solicitar tu reserva.</p>
+                <span data-t="cab_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Alojamiento Austral</span>
+                <h2 data-t="cab_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Nuestras Cabañas</h2>
+                <p data-t="cab_texto" data-tl="Texto" class="text-stone-600 mt-2 max-w-2xl">Haz clic en las fotografías para ampliar la galería o selecciona una cabaña para solicitar tu reserva.</p>
             </div>
             <div class="flex items-center gap-2 text-xs font-medium text-bosque-800 bg-bosque-50 px-4 py-2.5 rounded-xl border border-bosque-200">
                 <i class="fa-solid fa-fire text-madera-600"></i>
-                <span>Todas incluyen leña seca, estacionamiento privado y ropa de cama premium</span>
+                <span data-t="cab_banner" data-tl="Recuadro (incluye en todas)">Todas incluyen leña seca, estacionamiento privado y ropa de cama premium</span>
             </div>
         </div>
         <div id="cabins-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -120,15 +120,15 @@
     </section>
 
     <!-- ==================== FORMULARIO DE RESERVA ==================== -->
-    <section id="agendar" class="py-20 bg-bosque-950 text-white relative overflow-hidden">
+    <section data-tg="Sección Reserva" id="agendar" class="py-20 bg-bosque-950 text-white relative overflow-hidden">
         <div class="absolute top-0 right-0 w-96 h-96 bg-bosque-800/30 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
         <div class="absolute bottom-0 left-0 w-96 h-96 bg-madera-800/20 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2 pointer-events-none"></div>
 
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <div class="text-center max-w-2xl mx-auto mb-12">
-                <span class="text-xs font-bold uppercase tracking-widest text-madera-300">Reserva & Coordinación</span>
-                <h2 class="font-serif text-3xl sm:text-4xl font-bold mt-1">Solicita tu Reserva</h2>
-                <p class="text-stone-300 mt-3 text-sm sm:text-base">
+                <span data-t="res_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-300">Reserva & Coordinación</span>
+                <h2 data-t="res_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold mt-1">Solicita tu Reserva</h2>
+                <p data-t="res_texto" data-tl="Texto" class="text-stone-300 mt-3 text-sm sm:text-base">
                     Indícanos tus fechas y la hora estimada de llegada. Apartamos la cabaña y terminamos de coordinar contigo por WhatsApp.
                 </p>
             </div>
@@ -138,7 +138,7 @@
                     <div>
                         <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
                             <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">1</span>
-                            <span>Selecciona Cabaña y Estadía</span>
+                            <span data-t="res_paso1" data-tl="Paso 1">Selecciona Cabaña y Estadía</span>
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="sm:col-span-2">
@@ -163,7 +163,7 @@
                     <div>
                         <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
                             <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">2</span>
-                            <span>Horario Estimado de Llegada y Huéspedes</span>
+                            <span data-t="res_paso2" data-tl="Paso 2">Horario Estimado de Llegada y Huéspedes</span>
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div class="sm:col-span-3">
@@ -187,7 +187,7 @@
                             <div class="flex items-end">
                                 <label class="flex items-center gap-2.5 p-3 w-full rounded-xl border border-stone-200 bg-bosque-50/60 cursor-pointer hover:bg-bosque-50 transition">
                                     <input type="checkbox" id="hottub-ready" checked class="w-4 h-4 accent-bosque-700 rounded">
-                                    <span class="text-xs font-semibold text-bosque-900 leading-tight">Tinaja caliente lista al llegar</span>
+                                    <span data-t="res_tinaja" data-tl="Casilla de tinaja" class="text-xs font-semibold text-bosque-900 leading-tight">Tinaja caliente lista al llegar</span>
                                 </label>
                             </div>
                         </div>
@@ -196,7 +196,7 @@
                     <div>
                         <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
                             <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">3</span>
-                            <span>Tus Datos de Contacto</span>
+                            <span data-t="res_paso3" data-tl="Paso 3">Tus Datos de Contacto</span>
                         </h3>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="sm:col-span-2">
@@ -235,15 +235,15 @@
 
                     <button type="submit" id="booking-submit" class="w-full py-4 px-6 rounded-2xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-bosque-900/20 transition flex items-center justify-center gap-2.5">
                         <i class="fa-regular fa-calendar-check text-lg"></i>
-                        <span>Enviar Solicitud de Reserva</span>
+                        <span data-t="res_btn" data-tl="Botón enviar">Enviar Solicitud de Reserva</span>
                     </button>
                 </form>
 
                 <!-- Resumen -->
                 <div class="lg:col-span-5 bg-bosque-900/90 backdrop-blur-md border border-bosque-700/70 rounded-3xl p-6 sm:p-8 shadow-xl lg:sticky lg:top-24">
                     <div class="flex items-center justify-between pb-4 border-b border-bosque-800">
-                        <span class="text-xs font-bold uppercase tracking-wider text-madera-300">Resumen de Estadía</span>
-                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Coordinación por WhatsApp</span>
+                        <span data-t="res_resumen" data-tl="Título del resumen" class="text-xs font-bold uppercase tracking-wider text-madera-300">Resumen de Estadía</span>
+                        <span data-t="res_chip" data-tl="Etiqueta del resumen" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Coordinación por WhatsApp</span>
                     </div>
                     <div class="flex items-center gap-4 my-5">
                         <img id="summary-cabin-img" src="" alt="Vista previa cabaña" class="w-20 h-20 rounded-2xl object-cover border border-bosque-700 bg-bosque-800">
@@ -261,19 +261,19 @@
                     </div>
                     <div class="space-y-3 text-sm border-t border-bosque-800 pt-4">
                         <div class="flex justify-between text-stone-300"><span id="summary-nights-label"></span><span id="summary-subtotal" class="font-medium text-white"></span></div>
-                        <div class="flex justify-between text-stone-300"><span>Aseo final y preparación leña</span><span id="summary-cleaning" class="font-medium text-white"></span></div>
-                        <div class="flex justify-between text-stone-300"><span>Primer encendido tinaja caliente</span><span class="font-medium text-emerald-400">Incluido</span></div>
+                        <div class="flex justify-between text-stone-300"><span data-t="res_aseo" data-tl="Nombre del cargo fijo (aseo)">Aseo final y preparación leña</span><span id="summary-cleaning" class="font-medium text-white"></span></div>
+                        <div class="flex justify-between text-stone-300"><span data-t="res_extra" data-tl="Línea incluida">Primer encendido tinaja caliente</span><span data-t="res_extra_val" data-tl="Valor línea incluida" class="font-medium text-emerald-400">Incluido</span></div>
                         <div class="flex justify-between items-baseline pt-4 border-t border-bosque-700">
                             <div>
                                 <span class="text-base font-bold text-white block">Total Estimado</span>
-                                <span class="text-xs text-stone-400">Se confirma por WhatsApp</span>
+                                <span data-t="res_total_nota" data-tl="Nota bajo el total" class="text-xs text-stone-400">Se confirma por WhatsApp</span>
                             </div>
                             <span id="summary-total" class="text-2xl font-serif font-bold text-madera-300"></span>
                         </div>
                     </div>
                     <div class="mt-6 flex items-center gap-3 text-xs text-stone-300 bg-bosque-800/50 p-3.5 rounded-xl">
                         <i class="fa-solid fa-shield-heart text-madera-400 text-base"></i>
-                        <span>Sin cobros en línea. Tu solicitud aparta las fechas y el anfitrión te confirma por WhatsApp.</span>
+                        <span data-t="res_nota" data-tl="Nota final del resumen">Sin cobros en línea. Tu solicitud aparta las fechas y el anfitrión te confirma por WhatsApp.</span>
                     </div>
                 </div>
             </div>
@@ -281,11 +281,11 @@
     </section>
 
     <!-- ==================== UBICACIÓN ==================== -->
-    <section id="ubicacion" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section data-tg="Sección Cómo llegar" id="ubicacion" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center max-w-2xl mx-auto mb-14">
-            <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Ubicación & Acceso</span>
-            <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Cómo llegar al Refugio</h2>
-            <p class="text-stone-600 mt-2">A solo 15 minutos del centro de Puerto Varas por ruta costera asfaltada bordeando el Lago Llanquihue.</p>
+            <span data-t="ubi_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Ubicación & Acceso</span>
+            <h2 data-t="ubi_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Cómo llegar al Refugio</h2>
+            <p data-t="ubi_texto" data-tl="Texto" class="text-stone-600 mt-2">A solo 15 minutos del centro de Puerto Varas por ruta costera asfaltada bordeando el Lago Llanquihue.</p>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
             <div class="lg:col-span-5 flex flex-col justify-between bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-sm">
@@ -307,26 +307,26 @@
                         </button>
                     </div>
                     <div class="space-y-4 pt-2">
-                        <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Guía de Ruta Paso a Paso</h4>
+                        <h4 data-t="ubi_guia" data-tl="Título de la guía" class="text-xs font-bold uppercase tracking-wider text-stone-400">Guía de Ruta Paso a Paso</h4>
                         <div class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
                             <div>
-                                <p class="text-sm font-bold text-stone-800">Salida desde Puerto Varas</p>
-                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Toma la costanera hacia el este por Ruta 225 en dirección a Ensenada / Volcán Osorno durante 13,5 km totalmente pavimentados.</p>
+                                <p data-t="ubi_p1" data-tl="Paso 1 (título)" class="text-sm font-bold text-stone-800">Salida desde Puerto Varas</p>
+                                <p data-t="ubi_p1_txt" data-tl="Paso 1 (texto)" class="text-xs text-stone-600 mt-0.5 leading-relaxed">Toma la costanera hacia el este por Ruta 225 en dirección a Ensenada / Volcán Osorno durante 13,5 km totalmente pavimentados.</p>
                             </div>
                         </div>
                         <div class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
                             <div>
-                                <p class="text-sm font-bold text-stone-800">Desvío Puente Río Pescado</p>
-                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">500 metros pasado el puente Río Pescado, gira a mano derecha en el camino interior "Sendero Los Coihues" (letrero de madera visible).</p>
+                                <p data-t="ubi_p2" data-tl="Paso 2 (título)" class="text-sm font-bold text-stone-800">Desvío Puente Río Pescado</p>
+                                <p data-t="ubi_p2_txt" data-tl="Paso 2 (texto)" class="text-xs text-stone-600 mt-0.5 leading-relaxed">500 metros pasado el puente Río Pescado, gira a mano derecha en el camino interior "Sendero Los Coihues" (letrero de madera visible).</p>
                             </div>
                         </div>
                         <div class="flex gap-3.5">
                             <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
                             <div>
-                                <p class="text-sm font-bold text-stone-800">Acceso y Portón</p>
-                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Avanza 350 metros por camino de ripio compacto. El portón se abre con la clave que te enviamos por WhatsApp al confirmar tu reserva.</p>
+                                <p data-t="ubi_p3" data-tl="Paso 3 (título)" class="text-sm font-bold text-stone-800">Acceso y Portón</p>
+                                <p data-t="ubi_p3_txt" data-tl="Paso 3 (texto)" class="text-xs text-stone-600 mt-0.5 leading-relaxed">Avanza 350 metros por camino de ripio compacto. El portón se abre con la clave que te enviamos por WhatsApp al confirmar tu reserva.</p>
                             </div>
                         </div>
                     </div>
@@ -346,7 +346,7 @@
                     <div class="w-9 h-9 rounded-xl bg-bosque-800 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-house-chimney"></i></div>
                     <div>
                         <p class="js-nombre-sitio text-xs font-bold text-bosque-950">Refugio del Llanquihue</p>
-                        <p class="text-[11px] text-stone-500">Ruta 225 Km 14 • Puerto Varas, Chile</p>
+                        <p data-t="ubi_mapa" data-tl="Texto en el mapa" class="text-[11px] text-stone-500">Ruta 225 Km 14 • Puerto Varas, Chile</p>
                     </div>
                 </div>
             </div>
@@ -354,12 +354,12 @@
     </section>
 
     <!-- ==================== RESEÑAS ==================== -->
-    <section id="resenas" class="py-20 bg-madera-50/70 border-t border-madera-200/60">
+    <section data-tg="Sección Comentarios" id="resenas" class="py-20 bg-madera-50/70 border-t border-madera-200/60">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
                 <div>
-                    <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Experiencias Reales</span>
-                    <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Comentarios de Nuestros Huéspedes</h2>
+                    <span data-t="rev_kicker" data-tl="Texto pequeño sobre el título" class="text-xs font-bold uppercase tracking-widest text-madera-600">Experiencias Reales</span>
+                    <h2 data-t="rev_titulo" data-tl="Título" class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Comentarios de Nuestros Huéspedes</h2>
                 </div>
                 <div id="rating-box" class="hidden items-center gap-4 bg-white px-5 py-3.5 rounded-2xl border border-madera-200 shadow-sm">
                     <div class="text-3xl font-serif font-bold text-bosque-950" id="avg-rating-display">—</div>
@@ -372,8 +372,8 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 <div id="reviews-list" class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5"></div>
                 <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
-                    <h3 class="font-serif text-xl font-bold text-bosque-950 mb-1">¿Ya nos visitaste?</h3>
-                    <p class="text-xs text-stone-500 mb-5">Comparte tu experiencia. Se publica después de que el anfitrión la revise.</p>
+                    <h3 data-t="rev_form_titulo" data-tl="Título del formulario" class="font-serif text-xl font-bold text-bosque-950 mb-1">¿Ya nos visitaste?</h3>
+                    <p data-t="rev_form_texto" data-tl="Texto del formulario" class="text-xs text-stone-500 mb-5">Comparte tu experiencia. Se publica después de que el anfitrión la revise.</p>
                     <form id="review-form" class="space-y-4">
                         <div>
                             <label class="etiqueta">Calificación *</label>
@@ -406,14 +406,14 @@
     </section>
 
     <!-- ==================== FOOTER ==================== -->
-    <footer class="bg-bosque-950 text-stone-400 py-12 border-t border-bosque-900">
+    <footer data-tg="Pie de página" class="bg-bosque-950 text-stone-400 py-12 border-t border-bosque-900">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div class="flex flex-col md:flex-row justify-between items-center gap-6">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-bosque-800 text-madera-200 flex items-center justify-center"><i class="fa-solid fa-mountain-sun"></i></div>
                     <div>
                         <span class="js-nombre-sitio font-serif font-bold text-white block">Refugio del Llanquihue</span>
-                        <span class="text-xs text-stone-400">Puerto Varas, Región de Los Lagos, Chile</span>
+                        <span data-t="pie_sub" data-tl="Texto bajo el nombre" class="text-xs text-stone-400">Puerto Varas, Región de Los Lagos, Chile</span>
                     </div>
                 </div>
                 <div id="footer-links" class="flex flex-wrap justify-center gap-2"></div>

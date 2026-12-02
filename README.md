@@ -57,6 +57,11 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   llegada, por solicitud o por nombre; agrupadas por mes; confirmar, cancelar,
   completar, editar, nota interna, WhatsApp/correo al huésped, ver los textos que
   aceptó y exportar a CSV (Excel).
+- **Calendario**: una fila por cabaña y una columna por día. Pinchar una
+  reserva muestra todos sus datos (y confirmar, cancelar, editar, WhatsApp…);
+  pinchar un día libre crea una reserva en esa cabaña y fecha.
+- **Textos de la página**: cambiar todos los títulos y textos de la página,
+  la foto de portada y los horarios de llegada. Campo vacío = texto original.
 - **Cabañas y fotos**: crear/editar cabañas, precios, capacidad, equipamiento,
   subir fotos (se achican solas a 1600 px), ordenarlas, describirlas, ocultar
   cabañas.

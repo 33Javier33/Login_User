@@ -62,6 +62,8 @@ create table if not exists public.cab_ajustes (
     actualizado         timestamptz not null default now()
 );
 alter table public.cab_ajustes enable row level security;
+-- Textos editables de la página (títulos, portada, horarios…)
+alter table public.cab_ajustes add column if not exists textos jsonb not null default '{}'::jsonb;
 
 -- ── Cabañas ─────────────────────────────────────────────────────────────
 create table if not exists public.cab_cabanas (

@@ -90,6 +90,25 @@ function aplicarAjustes() {
         </a>`).join('');
 }
 
+// ==================== TEXTOS EDITABLES ====================
+// Cada elemento con data-t="clave" muestra el texto guardado en el admin
+// (cab_ajustes.textos). Si está vacío, queda el texto original de la página.
+function aplicarTextos() {
+    const t = (estado.ajustes && estado.ajustes.textos) || {};
+    document.querySelectorAll('[data-t]').forEach(el => {
+        const v = t[el.dataset.t];
+        if (typeof v === 'string' && v.trim()) el.textContent = v.trim();
+    });
+    const img = urlSegura(t.img_portada);
+    if (img) document.getElementById('hero-img').src = img;
+    const horarios = String(t.horarios_llegada || '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (horarios.length) {
+        const sel = document.getElementById('arrival-time');
+        sel.innerHTML = horarios.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
+        if (horarios.length > 1) sel.selectedIndex = 1;
+    }
+}
+
 // ==================== CABAÑAS ====================
 function fotosDe(c) { return c.fotos.length ? c.fotos : [{ url: FOTO_VACIA, caption: c.nombre }]; }
 
@@ -546,6 +565,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     actualizarGuests();
     actualizarResumen();
     renderResenas();
+    aplicarTextos();
+    actualizarResumen();
 
     ['cabin-select', 'checkin-date', 'checkout-date', 'arrival-time', 'adults-count', 'children-count'].forEach(id => {
         document.getElementById(id).addEventListener('change', () => {

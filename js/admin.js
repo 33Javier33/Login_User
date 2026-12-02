@@ -97,6 +97,7 @@ async function cargarTodo() {
     A.resenas = rese.data || [];
     llenarSelectCabanas();
     renderTodo();
+    renderTextos();
 }
 
 function renderTodo() {
@@ -105,6 +106,7 @@ function renderTodo() {
     renderEnlaces();
     renderAjustes();
     renderResenas();
+    renderCalendario();
     const pend = A.reservas.filter(r => r.estado === 'pendiente').length;
     $('badge-pend').textContent = pend;
     $('badge-pend').classList.toggle('hidden', !pend);
@@ -271,19 +273,26 @@ $('btn-recargar').addEventListener('click', async () => { await cargarTodo(); sh
 $('btn-nueva-reserva').addEventListener('click', () => editarReserva(null));
 $('btn-csv').addEventListener('click', exportarCSV);
 
-$('res-lista').addEventListener('click', async ev => {
+async function accionReserva(ev) {
     const b = ev.target.closest('[data-res]');
     if (!b) return;
     const r = A.reservas.find(x => x.id === b.dataset.id);
     if (!r) return;
+    const enModal = !!b.closest('#modal-cuerpo');
     switch (b.dataset.res) {
         case 'confirmar':
-            if (await cambiarEstado(r, 'confirmada') && soloDigitos(r.telefono) && confirm('Reserva confirmada. ¿Avisar al huésped por WhatsApp ahora?')) abrirWhatsAppHuesped(r);
+            if (await cambiarEstado(r, 'confirmada')) {
+                if (enModal) verReserva(r.id);
+                if (soloDigitos(r.telefono) && confirm('Reserva confirmada. ¿Avisar al huésped por WhatsApp ahora?')) abrirWhatsAppHuesped(r);
+            }
             break;
-        case 'completar': await cambiarEstado(r, 'completada'); break;
+        case 'completar': if (await cambiarEstado(r, 'completada') && enModal) verReserva(r.id); break;
         case 'cancelar':
             if (confirm(`¿Cancelar la reserva ${r.codigo} de ${r.nombre}? Las fechas quedarán libres.`)) {
-                if (await cambiarEstado(r, 'cancelada') && soloDigitos(r.telefono) && confirm('¿Avisar al huésped por WhatsApp?')) abrirWhatsAppHuesped(r);
+                if (await cambiarEstado(r, 'cancelada')) {
+                    if (enModal) verReserva(r.id);
+                    if (soloDigitos(r.telefono) && confirm('¿Avisar al huésped por WhatsApp?')) abrirWhatsAppHuesped(r);
+                }
             }
             break;
         case 'borrar':
@@ -291,6 +300,7 @@ $('res-lista').addEventListener('click', async ev => {
                 const { error } = await cabDb.from('cab_reservas').delete().eq('id', r.id);
                 if (error) return showToast(msgError(error), 'error');
                 A.reservas = A.reservas.filter(x => x.id !== r.id);
+                if (enModal) cerrarModal();
                 renderTodo(); showToast('Reserva eliminada');
             }
             break;
@@ -302,7 +312,16 @@ $('res-lista').addEventListener('click', async ev => {
                  <div class="max-h-[60vh] overflow-y-auto space-y-1 border border-stone-200 rounded-xl p-4">${textoLegalHTML(r.contrato_snapshot, A.ajustes)}</div>`);
             break;
     }
-});
+}
+$('res-lista').addEventListener('click', accionReserva);
+$('modal-cuerpo').addEventListener('click', accionReserva);
+
+// Ficha de una reserva (se abre al pinchar en el calendario)
+function verReserva(id) {
+    const r = A.reservas.find(x => x.id === id);
+    if (!r) return;
+    abrirModal(`Reserva ${r.codigo}`, tarjetaReserva(r).replace('bg-white rounded-2xl border border-stone-200 p-4', 'p-0'));
+}
 
 async function cambiarEstado(r, nuevo) {
     const { data, error } = await cabDb.from('cab_reservas').update({ estado: nuevo }).eq('id', r.id).select().single();
@@ -340,10 +359,12 @@ function abrirWhatsAppHuesped(r) {
     window.open(`https://wa.me/${n}?text=${encodeURIComponent(mensajeHuesped(r))}`, '_blank', 'noopener');
 }
 
-function editarReserva(r) {
+function editarReserva(r, preset) {
     const nuevo = !r;
     const hoy = hoyISO();
-    r = r || { cabana_id: (A.cabanas[0] || {}).id, checkin: sumarDias(hoy, 1), checkout: sumarDias(hoy, 2), hora_llegada: '', adultos: 2, ninos: 0, tinaja: true, nombre: '', telefono: '', email: '', notas: '', total: 0, estado: 'confirmada', origen: 'whatsapp', nota_admin: '' };
+    r = r || { cabana_id: (preset && preset.cabana_id) || (A.cabanas[0] || {}).id,
+               checkin: (preset && preset.checkin) || sumarDias(hoy, 1),
+               checkout: preset && preset.checkin ? sumarDias(preset.checkin, 1) : sumarDias(hoy, 2), hora_llegada: '', adultos: 2, ninos: 0, tinaja: true, nombre: '', telefono: '', email: '', notas: '', total: 0, estado: 'confirmada', origen: 'whatsapp', nota_admin: '' };
     const opt = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(typeof v === 'string' ? v : v.txt)}</option>`).join('');
     abrirModal(nuevo ? 'Nueva reserva' : `Editar reserva ${r.codigo}`, `
     <form id="form-res" class="grid grid-cols-1 sm:grid-cols-6 gap-3">
@@ -826,6 +847,173 @@ $('btn-cambiar-clave').addEventListener('click', async () => {
     if (error) return showToast(msgError(error), 'error');
     $('nueva-clave').value = '';
     showToast('Clave cambiada. Úsala la próxima vez que entres.');
+});
+
+// ============================================================
+// CALENDARIO (filas = cabañas, columnas = días del mes)
+// ============================================================
+A.calMes = hoyISO().slice(0, 7);
+const COLOR_EST = {
+    pendiente:  'bg-amber-400 hover:bg-amber-500 text-amber-950',
+    confirmada: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+    completada: 'bg-stone-400 hover:bg-stone-500 text-white',
+    cancelada:  'bg-red-200 hover:bg-red-300 text-red-900 line-through'
+};
+const DIAS_SEM = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+
+function renderCalendario() {
+    const [y, m] = A.calMes.split('-').map(Number);
+    const nDias = new Date(y, m, 0).getDate();
+    const ini = `${A.calMes}-01`;
+    const finExcl = sumarDias(`${A.calMes}-${String(nDias).padStart(2, '0')}`, 1);
+    const hoy = hoyISO();
+    const verCanc = $('cal-canceladas').checked;
+    $('cal-titulo').textContent = `${MESES[m - 1]} ${y}`;
+    const cols = `grid-template-columns: 150px repeat(${nDias}, minmax(34px, 1fr));`;
+    const dia = d => `${A.calMes}-${String(d).padStart(2, '0')}`;
+    const finde = d => [0, 6].includes(new Date(y, m - 1, d).getDay());
+
+    let html = `<div class="grid border-b border-stone-200 text-[11px] text-stone-500 min-w-max" style="${cols}">
+        <div class="sticky left-0 bg-white z-10 p-2 font-bold text-stone-700 border-r border-stone-200">Cabaña</div>
+        ${Array.from({ length: nDias }, (_, i) => {
+            const d = i + 1, esHoy = dia(d) === hoy;
+            return `<div class="text-center py-1.5 border-r border-stone-100 ${finde(d) ? 'bg-stone-50' : ''} ${esHoy ? '!bg-bosque-800 text-white rounded-t-md' : ''}">
+                <div>${DIAS_SEM[new Date(y, m - 1, d).getDay()]}</div><div class="font-bold text-sm ${esHoy ? '' : 'text-stone-800'}">${d}</div></div>`;
+        }).join('')}
+    </div>`;
+
+    if (!A.cabanas.length) html += '<p class="p-6 text-sm text-stone-500">No hay cabañas.</p>';
+    A.cabanas.forEach(c => {
+        const res = A.reservas.filter(r => r.cabana_id === c.id && (verCanc || r.estado !== 'cancelada')
+                                         && r.checkin < finExcl && r.checkout > ini);
+        html += `<div class="grid border-b border-stone-100 min-w-max" style="${cols} grid-template-rows: 46px;">
+            <div class="sticky left-0 bg-white z-10 p-2 text-xs font-semibold text-stone-800 border-r border-stone-200 flex items-center" style="grid-row:1;grid-column:1">${esc(c.nombre)}</div>
+            ${Array.from({ length: nDias }, (_, i) => {
+                const d = i + 1;
+                return `<button type="button" data-cal-nuevo="${esc(c.id)}" data-fecha="${dia(d)}" title="Nueva reserva ${fechaCL(dia(d))}"
+                    class="border-r border-stone-100 hover:bg-bosque-50 ${finde(d) ? 'bg-stone-50' : ''} ${dia(d) === hoy ? 'bg-bosque-50' : ''}"
+                    style="grid-row:1;grid-column:${d + 1}"></button>`;
+            }).join('')}
+            ${res.map(r => {
+                const a = r.checkin < ini ? 1 : parseInt(r.checkin.slice(8), 10);
+                const b = r.checkout >= finExcl ? nDias + 1 : parseInt(r.checkout.slice(8), 10);
+                if (b <= a) return '';
+                const cortaIni = r.checkin < ini, cortaFin = r.checkout >= finExcl;
+                return `<button type="button" data-cal-res="${r.id}"
+                    title="${esc(r.nombre)} · ${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · ${ESTADOS[r.estado].txt}"
+                    class="relative z-[5] my-1.5 mx-0.5 px-2 text-[11px] font-semibold truncate text-left shadow-sm ${COLOR_EST[r.estado]}
+                           ${cortaIni ? 'rounded-l-none' : 'rounded-l-lg'} ${cortaFin ? 'rounded-r-none' : 'rounded-r-lg'}"
+                    style="grid-row:1;grid-column:${a + 1} / ${b + 1}">${esc(r.nombre)}</button>`;
+            }).join('')}
+        </div>`;
+    });
+    $('cal-grilla').innerHTML = html;
+}
+
+function moverMes(delta) {
+    const [y, m] = A.calMes.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    A.calMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    renderCalendario();
+}
+$('cal-prev').addEventListener('click', () => moverMes(-1));
+$('cal-next').addEventListener('click', () => moverMes(1));
+$('cal-hoy').addEventListener('click', () => { A.calMes = hoyISO().slice(0, 7); renderCalendario(); });
+$('cal-canceladas').addEventListener('change', renderCalendario);
+$('cal-grilla').addEventListener('click', ev => {
+    const r = ev.target.closest('[data-cal-res]');
+    if (r) return verReserva(r.dataset.calRes);
+    const n = ev.target.closest('[data-cal-nuevo]');
+    if (n) editarReserva(null, { cabana_id: n.dataset.calNuevo, checkin: n.dataset.fecha });
+});
+
+// ============================================================
+// TEXTOS DE LA PÁGINA
+// Los campos se arman leyendo index.html: cada elemento con data-t es un
+// texto editable; su texto actual en la página es el "original".
+// ============================================================
+A.plantilla = null;
+A.txImg = null;
+
+async function cargarPlantilla() {
+    if (A.plantilla) return A.plantilla;
+    const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const grupos = [];
+    doc.querySelectorAll('[data-t]').forEach(el => {
+        const g = (el.closest('[data-tg]') || {}).dataset?.tg || 'Otros';
+        let grupo = grupos.find(x => x.nombre === g);
+        if (!grupo) { grupo = { nombre: g, items: [] }; grupos.push(grupo); }
+        grupo.items.push({ key: el.dataset.t, label: el.dataset.tl || el.dataset.t, def: el.textContent.replace(/\s+/g, ' ').trim() });
+    });
+    const horarios = [...doc.querySelectorAll('#arrival-time option')].map(o => o.value);
+    const portada = (doc.getElementById('hero-img') || {}).getAttribute?.('src') || '';
+    A.plantilla = { grupos, horarios, portada };
+    return A.plantilla;
+}
+
+async function renderTextos() {
+    let pl;
+    try { pl = await cargarPlantilla(); }
+    catch (e) { $('tx-campos').innerHTML = '<p class="text-sm text-red-700">No se pudo leer la página para armar los textos.</p>'; return; }
+    const t = (A.ajustes && A.ajustes.textos) || {};
+    A.txImg = t.img_portada || null;
+    $('tx-portada-img').src = A.txImg || pl.portada;
+    const campo = it => {
+        const v = esc(t[it.key] || '');
+        const largo = it.def.length > 70;
+        return `<div>
+            <label class="etiqueta">${esc(it.label)}</label>
+            ${largo
+                ? `<textarea data-tx="${it.key}" rows="3" class="campo" placeholder="${esc(it.def)}">${v}</textarea>`
+                : `<input data-tx="${it.key}" class="campo" placeholder="${esc(it.def)}" value="${v}">`}
+        </div>`;
+    };
+    $('tx-campos').innerHTML = pl.grupos.map(g => `
+        <div class="bg-white rounded-2xl border border-stone-200 p-5">
+            <h3 class="font-bold text-bosque-950 mb-3">${esc(g.nombre)}</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${g.items.map(campo).join('')}</div>
+            ${g.nombre === 'Sección Reserva' ? `
+            <div class="mt-3">
+                <label class="etiqueta">Horarios de llegada (uno por línea)</label>
+                <textarea data-tx="horarios_llegada" rows="5" class="campo" placeholder="${esc(pl.horarios.join('\n'))}">${esc(t.horarios_llegada || '')}</textarea>
+            </div>` : ''}
+        </div>`).join('');
+}
+
+$('tx-portada-input').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+        const blob = await comprimirImagen(file, 1920, 0.85);
+        const path = `portada/${Date.now()}.jpg`;
+        const up = await cabDb.storage.from(CAB_BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        A.txImg = cabDb.storage.from(CAB_BUCKET).getPublicUrl(path).data.publicUrl;
+        $('tx-portada-img').src = A.txImg;
+        showToast('Foto subida. Pulsa "Guardar textos".');
+    } catch (err) { showToast(msgError(err), 'error'); }
+});
+$('tx-portada-quitar').addEventListener('click', () => {
+    A.txImg = null;
+    $('tx-portada-img').src = (A.plantilla && A.plantilla.portada) || '';
+    showToast('Se usará la foto original. Pulsa "Guardar textos".');
+});
+
+$('btn-guardar-textos').addEventListener('click', async () => {
+    const textos = {};
+    document.querySelectorAll('[data-tx]').forEach(el => {
+        const v = el.value.replace(/\r/g, '').trim();
+        if (v) textos[el.dataset.tx] = v;
+    });
+    if (A.txImg) textos.img_portada = A.txImg;
+    const btn = $('btn-guardar-textos'); btn.disabled = true;
+    const { data, error } = await cabDb.from('cab_ajustes').update({ textos }).eq('id', 1).select().single();
+    btn.disabled = false;
+    if (error) return showToast(/textos/.test(error.message) ? 'Falta un paso en Supabase: corre la línea SQL de textos (ver README).' : msgError(error), 'error');
+    A.ajustes = data;
+    showToast('Textos guardados. Ya se ven en la página.');
 });
 
 // ============================================================
