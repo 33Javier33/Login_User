@@ -96,6 +96,7 @@ function aplicarAjustes() {
 // ==================== TEXTOS EDITABLES ====================
 // Cada elemento con data-t="clave" muestra el texto guardado en el admin
 // (cab_ajustes.textos). Si está vacío, queda el texto original de la página.
+let TITULO_ORIGINAL = '';
 // Modo edición: index.html?editar (solo para el administrador, ver js/editor.js)
 const MODO_EDITOR = new URLSearchParams(location.search).has('editar');
 
@@ -128,22 +129,32 @@ function aplicarTextos() {
     document.querySelectorAll('[data-t]').forEach(el => {
         if (el.dataset.def == null) el.dataset.def = el.textContent.replace(/\s+/g, ' ').trim();
         const v = t[el.dataset.t];
-        if (typeof v === 'string' && v.trim()) el.textContent = v.trim();
+        const nuevo = typeof v === 'string' && v.trim() ? v.trim() : el.dataset.def;
+        if (el.textContent.replace(/\s+/g, ' ').trim() !== nuevo && !MODO_EDITOR) el.textContent = nuevo;
+        else if (MODO_EDITOR && typeof v === 'string' && v.trim()) el.textContent = v.trim();
     });
     document.querySelectorAll('[data-tp]').forEach(el => {
         if (el.dataset.def == null) el.dataset.def = el.placeholder;
         const v = t[el.dataset.tp];
-        if (typeof v === 'string' && v.trim()) el.placeholder = v.trim();
+        el.placeholder = typeof v === 'string' && v.trim() ? v.trim() : el.dataset.def;
     });
-    if (t.titulo_pestana) document.title = t.titulo_pestana;
+    if (!TITULO_ORIGINAL) TITULO_ORIGINAL = document.title;
+    document.title = t.titulo_pestana || TITULO_ORIGINAL;
     aplicarOcultos();
-    const img = urlSegura(t.img_portada);
-    if (img) document.getElementById('hero-img').src = img;
+    const hero = document.getElementById('hero-img');
+    if (!hero.dataset.def) hero.dataset.def = hero.getAttribute('src');
+    const img = urlSegura(t.img_portada) || hero.dataset.def;
+    if (hero.getAttribute('src') !== img) hero.src = img;
     const horarios = String(t.horarios_llegada || '').split('\n').map(x => x.trim()).filter(Boolean);
-    if (horarios.length) {
-        const sel = document.getElementById('arrival-time');
+    const selH = document.getElementById('arrival-time');
+    if (!selH.dataset.def) selH.dataset.def = JSON.stringify([...selH.options].map(o => o.value));
+    if (!horarios.length) horarios.push(...JSON.parse(selH.dataset.def));
+    const actuales = [...selH.options].map(o => o.value);
+    if (JSON.stringify(actuales) !== JSON.stringify(horarios)) {
+        const sel = selH, antes = sel.value;
         sel.innerHTML = horarios.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
-        if (horarios.length > 1) sel.selectedIndex = 1;
+        if (horarios.includes(antes)) sel.value = antes;
+        else if (horarios.length > 1) sel.selectedIndex = 1;
     }
 }
 
@@ -453,6 +464,7 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         await recargarOcupacion();
         actualizarGuests();
         actualizarResumen();
+        avisarCambio('reservas');
     } catch (err) {
         mostrarError(msgError(err));
         await recargarOcupacion();
@@ -671,6 +683,52 @@ document.getElementById('review-form').addEventListener('submit', async function
     }
 });
 
+// ==================== ACTUALIZACIÓN EN VIVO ====================
+// Cuando el administrador guarda, esta página se actualiza sola (sin recargar
+// y sin borrar lo que el visitante está escribiendo).
+let _firmaContenido = '';
+let _refrescando = null;
+function firma() {
+    return JSON.stringify([estado.ajustes, estado.cabanas, estado.enlaces, estado.resenas, estado.ocupacion]);
+}
+async function refrescarContenido() {
+    if (MODO_EDITOR) return;                       // en el editor no se pisa lo que se está editando
+    if (_refrescando) return _refrescando;
+    _refrescando = (async () => {
+        try {
+            await cargarTodo();
+            const f = firma();
+            if (f === _firmaContenido) return;
+            _firmaContenido = f;
+            aplicarAjustes();
+            renderCabanas();
+            actualizarGuests();
+            renderResenas();
+            aplicarTextos();
+            actualizarResumen();
+        } catch (e) { /* sin conexión: se intenta en el próximo aviso */ }
+        finally { _refrescando = null; }
+    })();
+    return _refrescando;
+}
+let _timerRefresco = null;
+function pedirRefresco() { clearTimeout(_timerRefresco); _timerRefresco = setTimeout(refrescarContenido, 600); }
+
+function escucharCambios() {
+    if (MODO_EDITOR) return;
+    try {
+        const c = canalCambios()
+            .on('broadcast', { event: 'cambio' }, pedirRefresco);
+        // Si las tablas están publicadas en Realtime, también llegan los cambios nativos
+        ['cab_ajustes', 'cab_cabanas', 'cab_enlaces', 'cab_resenas'].forEach(tabla =>
+            c.on('postgres_changes', { event: '*', schema: 'public', table: tabla }, pedirRefresco));
+        canalSuscrito();
+    } catch (e) { /* seguimos con el respaldo */ }
+    // Respaldo: al volver a la pestaña y cada minuto
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirRefresco(); });
+    setInterval(() => { if (!document.hidden) refrescarContenido(); }, 60000);
+}
+
 // ==================== INICIO ====================
 window.addEventListener('DOMContentLoaded', async () => {
     // Guardar los textos originales antes de que nada los cambie
@@ -694,6 +752,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     renderResenas();
     aplicarTextos();
     actualizarResumen();
+    _firmaContenido = firma();
+    escucharCambios();
     document.dispatchEvent(new Event('cab:lista'));
 
     ['cabin-select', 'checkin-date', 'checkout-date', 'arrival-time', 'adults-count', 'children-count'].forEach(id => {

@@ -121,3 +121,60 @@ function msgError(err) {
     if (/does not exist|schema cache/i.test(m)) return 'La base de datos aún no está preparada: falta correr cabanas_setup.sql en Supabase.';
     return m;
 }
+
+// ============================================================
+// AVISOS EN VIVO ENTRE PANTALLAS
+// Cuando el admin guarda algo, avisa por un canal de Supabase Realtime
+// (broadcast: no necesita configurar nada en la base). Las páginas abiertas
+// escuchan ese canal y se actualizan solas, sin recargar.
+// ============================================================
+const CANAL_CAMBIOS = 'cab-cambios';
+let _canalCambios = null;
+function canalCambios() {
+    if (_canalCambios) return _canalCambios;
+    _canalCambios = cabDb.channel(CANAL_CAMBIOS, { config: { broadcast: { self: false } } });
+    return _canalCambios;
+}
+// Suscribirse UNA sola vez (los .on() se agregan antes de llamar a esto)
+let _canalListo = null;
+function canalSuscrito() {
+    if (!_canalListo) {
+        _canalListo = new Promise(res => {
+            try { canalCambios().subscribe(est => { if (est === 'SUBSCRIBED') res(true); }); }
+            catch (e) { res(false); }
+            setTimeout(() => res(false), 8000);
+        });
+    }
+    return _canalListo;
+}
+// Avisar a las demás pantallas: tipo = 'contenido' | 'reservas'
+async function avisarCambio(tipo) {
+    try {
+        await canalSuscrito();
+        await canalCambios().send({ type: 'broadcast', event: 'cambio', payload: { tipo, t: Date.now() } });
+    } catch (e) { /* sin realtime: las páginas igual se refrescan solas cada minuto */ }
+}
+
+// Botón "Guardando…" → "✓ Guardado". Evita apretar dos veces.
+// fn debe devolver true cuando se guardó bien.
+async function guardando(btn, fn, textoOk = 'Guardado') {
+    if (!btn || btn.dataset.ocupado) return;
+    btn.dataset.ocupado = '1';
+    const original = btn.innerHTML;
+    const anchoMin = btn.offsetWidth;
+    btn.style.minWidth = anchoMin + 'px';
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando…';
+    let ok = false;
+    try { ok = (await fn()) === true; }
+    catch (err) { showToast(msgError(err), 'error'); }
+    if (ok) {
+        btn.innerHTML = `<i class="fa-solid fa-check"></i> ${textoOk}`;
+        btn.classList.add('!bg-emerald-600');
+        await new Promise(r => setTimeout(r, 1600));
+        btn.classList.remove('!bg-emerald-600');
+    }
+    if (btn.isConnected) { btn.innerHTML = original; btn.disabled = false; btn.style.minWidth = ''; }
+    delete btn.dataset.ocupado;
+    return ok;
+}

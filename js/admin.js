@@ -45,6 +45,7 @@ async function iniciarPanel(session) {
     $('admin-usuario').textContent = session.user.email;
     mostrarVista('panel');
     await cargarTodo();
+    escucharReservas();
     cambiarTab(location.hash.replace('#', '') || 'reservas');
 }
 
@@ -79,6 +80,34 @@ $('btn-salir').addEventListener('click', async () => {
     mostrarVista('login');
 });
 
+// ==================== RESERVAS NUEVAS EN VIVO ====================
+// La página pública avisa al recibir una reserva; también llegan los cambios
+// nativos de la tabla si está publicada en Realtime. Respaldo: cada minuto.
+let _timerRes = null, _escuchando = false;
+async function recargarReservas() {
+    const antes = new Set(A.reservas.map(r => r.id));
+    const { data, error } = await cabDb.from('cab_reservas').select('*').order('checkin');
+    if (error || !data) return;
+    const nuevas = data.filter(r => !antes.has(r.id));
+    const cambio = JSON.stringify(data) !== JSON.stringify(A.reservas);
+    A.reservas = data;
+    if (cambio) renderTodo(true);
+    if (nuevas.length) showToast(nuevas.length === 1 ? `Nueva solicitud de reserva: ${nuevas[0].nombre} (${nuevas[0].cabana_nombre})` : `${nuevas.length} solicitudes de reserva nuevas`);
+}
+function pedirReservas() { clearTimeout(_timerRes); _timerRes = setTimeout(recargarReservas, 800); }
+function escucharReservas() {
+    if (_escuchando) return;
+    _escuchando = true;
+    try {
+        canalCambios()
+            .on('broadcast', { event: 'cambio' }, m => { if (m.payload && m.payload.tipo === 'reservas') pedirReservas(); })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'cab_reservas' }, pedirReservas);
+        canalSuscrito();
+    } catch (e) { /* respaldo abajo */ }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirReservas(); });
+    setInterval(() => { if (!document.hidden && $('modal').classList.contains('hidden')) recargarReservas(); }, 60000);
+}
+
 // ==================== CARGA ====================
 async function cargarTodo() {
     const [cab, res, enl, aj, rese] = await Promise.all([
@@ -98,11 +127,16 @@ async function cargarTodo() {
     const priv = await cabDb.from('cab_privado').select('*').eq('id', 1).maybeSingle();
     A.privado = (!priv.error && priv.data) || { id: 1, correo_url: '', correo_clave: '' };
     llenarSelectCabanas();
-    renderTodo();
+    renderTodo(true);
     renderTextos();
 }
 
-function renderTodo() {
+// Avisar a las páginas abiertas que algo cambió (se actualizan solas)
+let _timerAviso = null;
+function avisarPaginas() { clearTimeout(_timerAviso); _timerAviso = setTimeout(() => avisarCambio('contenido'), 300); }
+
+function renderTodo(silencio) {
+    if (!silencio) avisarPaginas();
     renderReservas();
     renderCabanas();
     renderEnlaces();
@@ -439,8 +473,9 @@ function editarReserva(r, preset) {
     $('btn-calc').addEventListener('click', calcular);
     if (nuevo) { calcular(); ['cabana_id', 'checkin', 'checkout'].forEach(n => f[n].addEventListener('change', calcular)); }
 
-    f.addEventListener('submit', async e => {
+    f.addEventListener('submit', e => {
         e.preventDefault();
+        guardando(f.querySelector('button[type=submit]'), async () => {
         const c = A.cabanas.find(x => x.id === f.cabana_id.value);
         const d = {
             cabana_id: f.cabana_id.value, cabana_nombre: c ? c.nombre : '',
@@ -475,6 +510,8 @@ function editarReserva(r, preset) {
         if (nuevo) A.reservas.push(resp.data); else Object.assign(A.reservas.find(x => x.id === r.id), resp.data);
         cerrarModal(); renderTodo();
         showToast(nuevo ? `Reserva ${resp.data.codigo} creada` : 'Reserva actualizada');
+        return true;
+        });
     });
 }
 function avisoRes(m) { const p = $('res-aviso'); p.textContent = m; p.classList.remove('hidden'); }
@@ -532,7 +569,7 @@ $('cab-lista').addEventListener('click', async ev => {
     if (b.dataset.cab === 'visible') {
         const { error } = await cabDb.from('cab_cabanas').update({ activa: !c.activa }).eq('id', c.id);
         if (error) return showToast(msgError(error), 'error');
-        c.activa = !c.activa; renderCabanas(); showToast(c.activa ? 'Cabaña visible en la página' : 'Cabaña oculta');
+        c.activa = !c.activa; renderCabanas(); avisarPaginas(); showToast(c.activa ? 'Cabaña visible en la página' : 'Cabaña oculta');
     }
     if (b.dataset.cab === 'borrar') {
         if (A.reservas.some(r => r.cabana_id === c.id)) return showToast('Tiene reservas registradas: mejor ocúltala en vez de eliminarla.', 'warning');
@@ -712,8 +749,9 @@ function editarCabana(c) {
         if (ok) showToast(`${ok} foto${ok > 1 ? 's' : ''} subida${ok > 1 ? 's' : ''}. Recuerda guardar la cabaña.`);
     });
 
-    f.addEventListener('submit', async e => {
+    f.addEventListener('submit', e => {
         e.preventDefault();
+        guardando(f.querySelector('button[type=submit]'), async () => {
         const aviso = $('cab-aviso'); aviso.classList.add('hidden');
         const d = {
             id: f.id.value.trim(), nombre: f.nombre.value.trim(), lema: f.lema.value.trim(), descripcion: f.descripcion.value.trim(),
@@ -739,6 +777,8 @@ function editarCabana(c) {
         A.cabanas.sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
         cerrarModal(); llenarSelectCabanas(); renderTodo();
         showToast('Cabaña guardada');
+        return true;
+        });
     });
 }
 
@@ -778,8 +818,9 @@ $('enl-icono').addEventListener('change', () => {
     if (!t.value.trim()) t.value = (ICONOS_ENLACE[$('enl-icono').value] || {}).nombre || '';
 });
 
-$('form-enlace').addEventListener('submit', async e => {
+$('form-enlace').addEventListener('submit', e => {
     e.preventDefault();
+    guardando($('enl-guardar'), async () => {
     const url = $('enl-url').value.trim();
     if (!urlSegura(url)) return showToast('La URL debe empezar con https://', 'warning');
     const id = $('enl-id').value;
@@ -796,6 +837,8 @@ $('form-enlace').addEventListener('submit', async e => {
     if (resp.error) return showToast(msgError(resp.error), 'error');
     if (id) Object.assign(A.enlaces.find(x => x.id === id), resp.data); else A.enlaces.push(resp.data);
     limpiarFormEnlace(); renderTodo(); showToast('Enlace guardado');
+        return true;
+    });
 });
 
 $('enl-lista').addEventListener('click', async ev => {
@@ -812,7 +855,7 @@ $('enl-lista').addEventListener('click', async ev => {
     } else if (acc === 'activo') {
         const { error } = await cabDb.from('cab_enlaces').update({ activo: !e.activo }).eq('id', e.id);
         if (error) return showToast(msgError(error), 'error');
-        e.activo = !e.activo; renderEnlaces();
+        e.activo = !e.activo; renderEnlaces(); avisarPaginas();
     } else if (acc === 'borrar') {
         if (!confirm(`¿Eliminar el enlace "${e.titulo}"?`)) return;
         const { error } = await cabDb.from('cab_enlaces').delete().eq('id', e.id);
@@ -829,7 +872,7 @@ $('enl-lista').addEventListener('click', async ev => {
             if (error) return showToast(msgError(error), 'error');
             o.x.orden = o.orden;
         }
-        renderEnlaces();
+        renderEnlaces(); avisarPaginas();
     }
 });
 
@@ -866,8 +909,9 @@ document.querySelectorAll('[data-preview]').forEach(b => b.addEventListener('cli
     abrirModal('Vista previa', `<div class="max-h-[65vh] overflow-y-auto space-y-1">${textoLegalHTML($(b.dataset.preview).value, aj)}</div>`);
 }));
 
-$('form-ajustes').addEventListener('submit', async e => {
+$('form-ajustes').addEventListener('submit', e => {
     e.preventDefault();
+    guardando(e.target.querySelector('button[type=submit]'), async () => {
     const wa = soloDigitos($('aj-whatsapp').value);
     if (wa && (wa.length < 10 || wa.length > 15)) return showToast('El WhatsApp debe incluir código de país, ej: +56 9 1234 5678', 'warning');
     if (!wa && !confirm('No hay número de WhatsApp: los huéspedes no podrán enviarte su solicitud por ese medio. ¿Guardar igual?')) return;
@@ -884,16 +928,21 @@ $('form-ajustes').addEventListener('submit', async e => {
     if (textosCambian && !confirm('Cambiaste la política o el contrato. Las reservas nuevas se harán con el texto nuevo (las anteriores conservan el que aceptaron). ¿Continuar?')) return;
     const { data, error } = await cabDb.from('cab_ajustes').upsert(d).select().single();
     if (error) return showToast(/abono_pct|datos_pago/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error), 'error');
-    A.ajustes = data; renderAjustes(); showToast('Ajustes guardados');
+    A.ajustes = data; renderAjustes(); avisarPaginas(); showToast('Ajustes guardados. La página ya muestra los cambios.');
+        return true;
+    });
 });
 
-$('btn-cambiar-clave').addEventListener('click', async () => {
+$('btn-cambiar-clave').addEventListener('click', () => {
+    guardando($('btn-cambiar-clave'), async () => {
     const clave = $('nueva-clave').value.trim();
     if (!/^\d{6}$/.test(clave)) return showToast('La clave debe tener 6 números.', 'warning');
     const { error } = await cabDb.auth.updateUser({ password: clave });
     if (error) return showToast(msgError(error), 'error');
     $('nueva-clave').value = '';
     showToast('Clave cambiada. Úsala la próxima vez que entres.');
+        return true;
+    });
 });
 
 // ============================================================
@@ -1092,7 +1141,8 @@ $('tx-portada-quitar').addEventListener('click', () => {
     showToast('Se usará la foto original. Pulsa "Guardar textos".');
 });
 
-$('btn-guardar-textos').addEventListener('click', async () => {
+$('btn-guardar-textos').addEventListener('click', () => {
+    guardando($('btn-guardar-textos'), async () => {
     // Se parte de lo guardado para no perder lo oculto, la tinaja, etc. (editor visual)
     const textos = { ...((A.ajustes && A.ajustes.textos) || {}) };
     document.querySelectorAll('[data-tx]').forEach(el => {
@@ -1105,7 +1155,10 @@ $('btn-guardar-textos').addEventListener('click', async () => {
     btn.disabled = false;
     if (error) return showToast(/textos/.test(error.message) ? 'Falta un paso en Supabase: corre la línea SQL de textos (ver README).' : msgError(error), 'error');
     A.ajustes = data;
+    avisarPaginas();
     showToast('Textos guardados. Ya se ven en la página.');
+        return true;
+    });
 });
 
 // ---- Mapa para marcar la ubicación exacta (Leaflet + OpenStreetMap) ----
@@ -1314,6 +1367,7 @@ function dialogoConfirmar(r) {
         const conCorreo = f.correo.checked, conWa = f.wa.checked;
         const w = conWa ? reservarVentana() : null;     // en el mismo clic
         btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Confirmando…';
         const monto = parseInt(f.monto.value, 10) || 0;
         const { data, error } = await cabDb.from('cab_reservas').update({
             estado: 'confirmada', abono_pagado: monto, abono_fecha: f.fecha.value || null, abono_medio: f.medio.value,
@@ -1360,6 +1414,7 @@ function dialogoCancelar(r) {
         const conWa = f.wa.checked, conCorreo = f.correo.checked;
         const w = conWa ? reservarVentana() : null;     // en el mismo clic
         const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cancelando…';
         const { data, error } = await cabDb.from('cab_reservas').update({ estado: 'cancelada', motivo_cancelacion: f.motivo.value.trim() }).eq('id', r.id).select().single();
         if (error) { if (w) w.close(); btn.disabled = false; return showToast(/motivo_cancelacion/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql.' : msgError(error), 'error'); }
         Object.assign(r, data);
@@ -1473,7 +1528,8 @@ $('correo-copiar').addEventListener('click', async () => {
     renderCorreo();
     await copiarTexto(codigoScript(A.privado.correo_clave), 'Código copiado. Pégalo en script.google.com');
 });
-$('correo-guardar').addEventListener('click', async () => {
+$('correo-guardar').addEventListener('click', () => {
+    guardando($('correo-guardar'), async () => {
     const url = $('correo-url').value.trim();
     if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return showToast('La URL debe empezar con https://script.google.com/', 'warning');
     if (!await asegurarClaveCorreo()) return;
@@ -1481,6 +1537,8 @@ $('correo-guardar').addEventListener('click', async () => {
     if (error) return showToast(msgError(error), 'error');
     A.privado = data; renderCorreo();
     showToast(url ? 'Correo conectado. Prueba con "Enviarme una prueba".' : 'Correo desconectado.');
+        return true;
+    });
 });
 $('correo-probar').addEventListener('click', async () => {
     const { data } = await cabDb.auth.getSession();

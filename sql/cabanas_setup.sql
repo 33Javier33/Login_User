@@ -525,6 +525,21 @@ $$;
 revoke all on function public.cab_correo_autorizado(text) from public;
 grant execute on function public.cab_correo_autorizado(text) to anon, authenticated;
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso
+-- que manda el admin al guardar; esto agrega los cambios nativos de las tablas.
+-- ═══════════════════════════════════════════════════════════════════════
+do $$
+declare t text;
+begin
+    foreach t in array array['cab_ajustes','cab_cabanas','cab_enlaces','cab_resenas','cab_reservas'] loop
+        begin
+            execute format('alter publication supabase_realtime add table public.%I', t);
+        exception when duplicate_object or undefined_object then null;
+        end;
+    end loop;
+end $$;
+
 -- Comprobación rápida:
 --   select * from public.cab_admins;
 --   select * from public.cab_ocupacion();

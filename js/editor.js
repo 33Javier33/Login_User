@@ -32,6 +32,8 @@
         .ed-tinaja-txt { background: #fef08a !important; color: #713f12 !important; }
         .cab-off-ed { opacity: .3 !important; outline: 2px dashed #dc2626 !important; outline-offset: 2px; }
         #ed-barra, #ed-panel { font-family: "Plus Jakarta Sans", sans-serif; }
+        /* Los avisos van arriba: abajo los tapaba el panel */
+        body.modo-editor #toast-container { top: 76px; bottom: auto; z-index: 95; }
     `;
     document.head.appendChild(css);
 
@@ -255,7 +257,6 @@
     // ---------- guardar ----------
     async function guardar() {
         const btn = $('ed-guardar');
-        btn.disabled = true;
         try {
             // 1) Textos, ocultos, funciones
             const textos = { ...((estado.ajustes && estado.ajustes.textos) || {}) };
@@ -311,11 +312,12 @@
             }
             ed.sucio = false;
             btn.classList.remove('animate-pulse');
-            showToast('¡Guardado! La página ya muestra los cambios.');
+            avisarCambio('contenido');          // las páginas abiertas se actualizan solas
+            showToast('¡Guardado! La página principal ya muestra los cambios.');
+            return true;
         } catch (err) {
             showToast(/textos/.test(err.message || '') ? 'Falta correr en Supabase la línea SQL de "textos".' : msgError(err), 'error');
-        } finally {
-            btn.disabled = false;
+            return false;
         }
     }
 
@@ -370,7 +372,8 @@
             if (!/tinaja/i.test(el.textContent)) el.classList.remove('ed-tinaja-txt');
         }, true);
 
-        $('ed-guardar').addEventListener('click', guardar);
+        $('ed-guardar').addEventListener('click', () => guardando($('ed-guardar'), guardar));
+        canalSuscrito();   // dejar listo el canal para avisar al guardar
         $('ed-tinaja').addEventListener('change', () => cambiarTinaja($('ed-tinaja').checked));
         $('ed-pestana').addEventListener('click', editarCompartir);
         $('ed-salir').addEventListener('click', e => {
