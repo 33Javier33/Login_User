@@ -256,6 +256,8 @@ function tarjetaReserva(r) {
             <p class="truncate"><i class="fa-regular fa-envelope w-4 text-stone-400"></i> ${esc(r.email || '—')}</p>
         </div>
         ${lineaPagos(r)}
+        ${r.abono_comprobante ? `<button class="w-full text-left text-xs rounded-lg p-2 ${r.estado === 'pendiente' ? 'bg-sky-50 border border-sky-200 text-sky-900' : 'bg-stone-50 text-stone-600'}" data-res="ver-abono" data-id="${r.id}">
+            <i class="fa-solid fa-receipt mr-1"></i>${r.estado === 'pendiente' ? '<strong>Comprobante de abono recibido — revísalo</strong>' : 'Comprobante del abono'} <span class="text-stone-400">(${new Date(r.abono_comprobante_at || r.creado).toLocaleDateString('es-CL')})</span> <span class="underline">Ver</span></button>` : ''}
         ${r.notas ? `<p class="text-xs bg-stone-50 rounded-lg p-2 text-stone-700"><strong>Huésped:</strong> ${esc(r.notas)}</p>` : ''}
         ${r.nota_admin ? `<p class="text-xs bg-amber-50 rounded-lg p-2 text-amber-900"><strong>Nota interna:</strong> ${esc(r.nota_admin)}</p>` : ''}
         <div class="flex flex-wrap gap-1.5 pt-2 border-t border-stone-100">
@@ -299,14 +301,8 @@ async function accionReserva(ev) {
         }
         case 'comprobante': verComprobante(r); break;
         case 'enviar-comprobante': await enviarComprobante(r); break;
-        case 'cancelar':
-            if (confirm(`¿Cancelar la reserva ${r.codigo} de ${r.nombre}? Las fechas quedarán libres.`)) {
-                if (await cambiarEstado(r, 'cancelada')) {
-                    if (enModal) verReserva(r.id);
-                    if (soloDigitos(r.telefono) && confirm('¿Avisar al huésped por WhatsApp?')) abrirWhatsAppHuesped(r);
-                }
-            }
-            break;
+        case 'cancelar': dialogoCancelar(r); break;
+        case 'ver-abono': verArchivoAbono(r); break;
         case 'borrar':
             if (confirm(`¿Eliminar definitivamente la reserva ${r.codigo}? No se puede deshacer.`)) {
                 const { error } = await cabDb.from('cab_reservas').delete().eq('id', r.id);
@@ -360,17 +356,34 @@ function mensajeHuesped(r) {
                 (r.abono_pagado ? ` Recibimos tu abono de ${formatCLP(r.abono_pagado)}; el saldo de ${formatCLP(saldoDe(r))} se paga al terminar la estadía.` : '') +
                 ` Hora de llegada informada: ${r.hora_llegada}.${r.email ? ' Te enviamos el comprobante a tu correo.' : ''} ¡Te esperamos!`;
         case 'cancelada':
-            return `Hola ${r.nombre}, te escribimos de ${sitio}. Tu reserva ${r.codigo} (${base}) fue cancelada. Si tienes dudas, responde este mensaje.`;
+            return `Hola ${r.nombre}, te escribimos de ${sitio}. Lamentamos informarte que tu reserva ${r.codigo} (${base}) fue CANCELADA.` +
+                (r.motivo_cancelacion ? ` Motivo: ${r.motivo_cancelacion}.` : '') +
+                (r.abono_pagado ? ` Sobre tu abono de ${formatCLP(r.abono_pagado)}, te contactaremos para coordinar.` : '') +
+                ` Si tienes dudas, responde este mensaje.`;
         case 'completada':
             return `Hola ${r.nombre}! Gracias por alojarte en ${sitio}. Nos encantaría que dejaras tu comentario en nuestra página. ¡Vuelve pronto!`;
         default:
             return `Hola ${r.nombre}! Te escribimos de ${sitio}. Recibimos tu solicitud ${r.codigo}: ${base}. Total estimado: ${formatCLP(r.total)}. `;
     }
 }
-function abrirWhatsAppHuesped(r) {
+function linkWaHuesped(r) {
     const n = telefonoWa(r.telefono);
-    if (!n) return showToast('La reserva no tiene teléfono', 'warning');
-    window.open(`https://wa.me/${n}?text=${encodeURIComponent(mensajeHuesped(r))}`, '_blank', 'noopener');
+    return n ? `https://wa.me/${n}?text=${encodeURIComponent(mensajeHuesped(r))}` : '';
+}
+function abrirWhatsAppHuesped(r) {
+    const l = linkWaHuesped(r);
+    if (!l) return showToast('La reserva no tiene teléfono', 'warning');
+    window.open(l, '_blank', 'noopener');
+}
+// Los navegadores bloquean ventanas que se abren después de esperar a la base de
+// datos. Por eso la pestaña de WhatsApp se abre EN EL MISMO CLIC (vacía) y luego
+// se le pone la dirección. Si aun así se bloquea, se muestra un botón.
+function reservarVentana() { try { return window.open('about:blank', '_blank'); } catch { return null; } }
+function abrirEnVentana(w, url, titulo) {
+    if (w && !w.closed) { w.location.href = url; return; }
+    abrirModal(titulo || 'Enviar WhatsApp', `
+        <p class="text-sm text-stone-600 mb-4">Tu navegador no dejó abrir WhatsApp automáticamente. Pulsa el botón:</p>
+        <a href="${esc(url)}" target="_blank" rel="noopener" onclick="cerrarModal()" class="btn btn-w !py-3 !px-5 !text-sm"><i class="fa-brands fa-whatsapp"></i>Abrir WhatsApp con el mensaje</a>`);
 }
 
 function editarReserva(r, preset) {
@@ -884,65 +897,99 @@ $('btn-cambiar-clave').addEventListener('click', async () => {
 });
 
 // ============================================================
-// CALENDARIO (filas = cabañas, columnas = días del mes)
+// CALENDARIO MENSUAL (como un calendario normal: semanas × días)
+// Se eligen las cabañas a mostrar; cada cabaña tiene su color.
 // ============================================================
 A.calMes = hoyISO().slice(0, 7);
-const COLOR_EST = {
-    pendiente:  'bg-amber-400 hover:bg-amber-500 text-amber-950',
-    confirmada: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    completada: 'bg-stone-400 hover:bg-stone-500 text-white',
-    cancelada:  'bg-red-200 hover:bg-red-300 text-red-900 line-through'
-};
-const DIAS_SEM = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+A.calCabs = null;   // Set de ids seleccionados (null = todas)
+const PALETA = [
+    { fondo: '#2a5040', claro: '#e0ece5' }, { fondo: '#b2713c', claro: '#f5efe3' }, { fondo: '#2563eb', claro: '#dbeafe' },
+    { fondo: '#9333ea', claro: '#f3e8ff' }, { fondo: '#db2777', claro: '#fce7f3' }, { fondo: '#0891b2', claro: '#cffafe' },
+    { fondo: '#ca8a04', claro: '#fef9c3' }, { fondo: '#dc2626', claro: '#fee2e2' }
+];
+const colorCab = id => PALETA[Math.max(A.cabanas.findIndex(c => c.id === id), 0) % PALETA.length];
+const DIAS_SEM = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+function cabsVisibles() {
+    if (!A.calCabs) return A.cabanas.map(c => c.id);
+    return A.cabanas.map(c => c.id).filter(id => A.calCabs.has(id));
+}
+
+function renderSelectorCabanas() {
+    const vis = new Set(cabsVisibles());
+    const todas = vis.size === A.cabanas.length;
+    $('cal-cabanas').innerHTML =
+        `<button type="button" data-cal-todas class="px-3 py-1.5 rounded-full text-xs font-bold border ${todas ? 'bg-bosque-800 text-white border-bosque-800' : 'bg-white text-stone-600 border-stone-300'}">Todas</button>` +
+        A.cabanas.map(c => {
+            const col = colorCab(c.id), on = vis.has(c.id);
+            return `<button type="button" data-cal-cab="${esc(c.id)}" class="px-3 py-1.5 rounded-full text-xs font-bold border-2 flex items-center gap-1.5"
+                style="${on ? `background:${col.fondo};color:#fff;border-color:${col.fondo}` : `background:#fff;color:#57534e;border-color:#d6d3d1`}">
+                <i class="fa-solid ${on ? 'fa-square-check' : 'fa-square'}"></i>${esc(c.nombre)}</button>`;
+        }).join('');
+}
 
 function renderCalendario() {
+    renderSelectorCabanas();
     const [y, m] = A.calMes.split('-').map(Number);
     const nDias = new Date(y, m, 0).getDate();
-    const ini = `${A.calMes}-01`;
-    const finExcl = sumarDias(`${A.calMes}-${String(nDias).padStart(2, '0')}`, 1);
     const hoy = hoyISO();
     const verCanc = $('cal-canceladas').checked;
+    const vis = new Set(cabsVisibles());
     $('cal-titulo').textContent = `${MESES[m - 1]} ${y}`;
-    const cols = `grid-template-columns: 150px repeat(${nDias}, minmax(34px, 1fr));`;
     const dia = d => `${A.calMes}-${String(d).padStart(2, '0')}`;
-    const finde = d => [0, 6].includes(new Date(y, m - 1, d).getDay());
+    const desfase = (new Date(y, m - 1, 1).getDay() + 6) % 7;   // lunes primero
+    const res = A.reservas.filter(r => vis.has(r.cabana_id) && (verCanc || r.estado !== 'cancelada'))
+                          .sort((a, b) => a.checkin.localeCompare(b.checkin));
 
-    let html = `<div class="grid border-b border-stone-200 text-[11px] text-stone-500 min-w-max" style="${cols}">
-        <div class="sticky left-0 bg-white z-10 p-2 font-bold text-stone-700 border-r border-stone-200">Cabaña</div>
-        ${Array.from({ length: nDias }, (_, i) => {
-            const d = i + 1, esHoy = dia(d) === hoy;
-            return `<div class="text-center py-1.5 border-r border-stone-100 ${finde(d) ? 'bg-stone-50' : ''} ${esHoy ? '!bg-bosque-800 text-white rounded-t-md' : ''}">
-                <div>${DIAS_SEM[new Date(y, m - 1, d).getDay()]}</div><div class="font-bold text-sm ${esHoy ? '' : 'text-stone-800'}">${d}</div></div>`;
-        }).join('')}
-    </div>`;
-
-    if (!A.cabanas.length) html += '<p class="p-6 text-sm text-stone-500">No hay cabañas.</p>';
-    A.cabanas.forEach(c => {
-        const res = A.reservas.filter(r => r.cabana_id === c.id && (verCanc || r.estado !== 'cancelada')
-                                         && r.checkin < finExcl && r.checkout > ini);
-        html += `<div class="grid border-b border-stone-100 min-w-max" style="${cols} grid-template-rows: 46px;">
-            <div class="sticky left-0 bg-white z-10 p-2 text-xs font-semibold text-stone-800 border-r border-stone-200 flex items-center" style="grid-row:1;grid-column:1">${esc(c.nombre)}</div>
-            ${Array.from({ length: nDias }, (_, i) => {
-                const d = i + 1;
-                return `<button type="button" data-cal-nuevo="${esc(c.id)}" data-fecha="${dia(d)}" title="Nueva reserva ${fechaCL(dia(d))}"
-                    class="border-r border-stone-100 hover:bg-bosque-50 ${finde(d) ? 'bg-stone-50' : ''} ${dia(d) === hoy ? 'bg-bosque-50' : ''}"
-                    style="grid-row:1;grid-column:${d + 1}"></button>`;
+    let html = `<div class="grid grid-cols-7 bg-stone-100 border-b border-stone-200">
+        ${DIAS_SEM.map((d, i) => `<div class="py-2 text-center text-[11px] font-bold uppercase tracking-wider ${i >= 5 ? 'text-madera-700' : 'text-stone-500'}">${d}</div>`).join('')}
+    </div><div class="grid grid-cols-7">`;
+    const totalCeldas = Math.ceil((desfase + nDias) / 7) * 7;
+    for (let i = 0; i < totalCeldas; i++) {
+        const d = i - desfase + 1;
+        if (d < 1 || d > nDias) { html += `<div class="min-h-[96px] bg-stone-50 border-r border-b border-stone-100"></div>`; continue; }
+        const f = dia(d), esHoy = f === hoy;
+        const noche = res.filter(r => r.checkin <= f && r.checkout > f);
+        const salen = res.filter(r => r.checkout === f);
+        html += `<div data-cal-dia="${f}" class="min-h-[96px] p-1 border-r border-b border-stone-100 hover:bg-bosque-50/50 cursor-pointer ${i % 7 >= 5 ? 'bg-stone-50/60' : ''}">
+            <div class="flex justify-between items-center mb-0.5">
+                <span class="text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${esHoy ? 'bg-bosque-800 text-white' : 'text-stone-700'}">${d}</span>
+                ${salen.length ? `<span class="text-[9px] text-stone-400" title="Salidas: ${esc(salen.map(r => r.nombre).join(', '))}"><i class="fa-solid fa-arrow-right-from-bracket"></i>${salen.length}</span>` : ''}
+            </div>
+            <div class="space-y-0.5">
+            ${noche.map(r => {
+                const col = colorCab(r.cabana_id);
+                const inicio = r.checkin === f;
+                const estilo = r.estado === 'pendiente' ? `background:${col.claro};color:${col.fondo};border:2px dashed ${col.fondo}`
+                             : r.estado === 'confirmada' ? `background:${col.fondo};color:#fff;border:2px solid ${col.fondo}`
+                             : r.estado === 'completada' ? `background:#e7e5e4;color:#57534e;border:2px solid #d6d3d1`
+                             : `background:#fee2e2;color:#991b1b;border:2px solid #fecaca;text-decoration:line-through`;
+                return `<button type="button" data-cal-res="${r.id}" style="${estilo}"
+                    title="${esc(r.cabana_nombre)} · ${esc(r.nombre)} · ${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · ${ESTADOS[r.estado].txt}"
+                    class="w-full text-left text-[10px] sm:text-[11px] leading-tight font-semibold rounded px-1 py-0.5 truncate">
+                    ${inicio ? '<i class="fa-solid fa-right-to-bracket mr-0.5"></i>' : ''}${esc(r.nombre)}${r.estado === 'pendiente' && r.abono_comprobante ? ' <i class="fa-solid fa-receipt"></i>' : ''}</button>`;
             }).join('')}
-            ${res.map(r => {
-                const a = r.checkin < ini ? 1 : parseInt(r.checkin.slice(8), 10);
-                const b = r.checkout >= finExcl ? nDias + 1 : parseInt(r.checkout.slice(8), 10);
-                if (b <= a) return '';
-                const cortaIni = r.checkin < ini, cortaFin = r.checkout >= finExcl;
-                return `<button type="button" data-cal-res="${r.id}"
-                    title="${esc(r.nombre)} · ${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · ${ESTADOS[r.estado].txt}"
-                    class="relative z-[5] my-1.5 mx-0.5 px-2 text-[11px] font-semibold truncate text-left shadow-sm ${COLOR_EST[r.estado]}
-                           ${cortaIni ? 'rounded-l-none' : 'rounded-l-lg'} ${cortaFin ? 'rounded-r-none' : 'rounded-r-lg'}"
-                    style="grid-row:1;grid-column:${a + 1} / ${b + 1}">${esc(r.nombre)}</button>`;
-            }).join('')}
+            </div>
         </div>`;
-    });
+    }
+    html += `</div>`;
     $('cal-grilla').innerHTML = html;
 }
+
+$('cal-cabanas').addEventListener('click', e => {
+    const b = e.target.closest('[data-cal-cab], [data-cal-todas]');
+    if (!b) return;
+    if (b.hasAttribute('data-cal-todas')) A.calCabs = null;
+    else {
+        const actual = new Set(cabsVisibles());
+        const id = b.dataset.calCab;
+        // Si estaban todas, pinchar una = ver solo esa
+        if (!A.calCabs) A.calCabs = new Set([id]);
+        else { actual.has(id) ? actual.delete(id) : actual.add(id); A.calCabs = actual; }
+        if (!A.calCabs.size || A.calCabs.size === A.cabanas.length) A.calCabs = null;
+    }
+    renderCalendario();
+});
 
 function moverMes(delta) {
     const [y, m] = A.calMes.split('-').map(Number);
@@ -957,8 +1004,8 @@ $('cal-canceladas').addEventListener('change', renderCalendario);
 $('cal-grilla').addEventListener('click', ev => {
     const r = ev.target.closest('[data-cal-res]');
     if (r) return verReserva(r.dataset.calRes);
-    const n = ev.target.closest('[data-cal-nuevo]');
-    if (n) editarReserva(null, { cabana_id: n.dataset.calNuevo, checkin: n.dataset.fecha });
+    const d = ev.target.closest('[data-cal-dia]');
+    if (d) editarReserva(null, { cabana_id: cabsVisibles()[0], checkin: d.dataset.calDia });
 });
 
 // ============================================================
@@ -1146,7 +1193,19 @@ function ejemploAbono() {
 }
 $('aj-abono').addEventListener('input', ejemploAbono);
 
-// Confirmar = registrar el abono recibido + enviar comprobante + avisar
+// Archivo del comprobante de abono (bucket privado → enlace temporal)
+async function urlArchivoAbono(path) {
+    const { data, error } = await cabDb.storage.from('abonos').createSignedUrl(path, 3600);
+    if (error) throw error;
+    return data.signedUrl;
+}
+async function verArchivoAbono(r) {
+    const w = reservarVentana();
+    try { const u = await urlArchivoAbono(r.abono_comprobante); if (w) w.location.href = u; else window.open(u, '_blank'); }
+    catch (err) { if (w) w.close(); showToast(msgError(err), 'error'); }
+}
+
+// Confirmar = revisar el comprobante del abono + registrar el pago + avisar
 function dialogoConfirmar(r) {
     const sugerido = r.abono_monto || Math.round(r.total * pctAbono() / 100);
     const puedeCorreo = !!(r.email && correoListo());
@@ -1154,45 +1213,159 @@ function dialogoConfirmar(r) {
     <form id="form-conf" class="space-y-4">
         <div class="text-sm bg-stone-50 rounded-xl p-3 border border-stone-200">
             <p><strong>${esc(r.nombre)}</strong> · ${esc(r.cabana_nombre)}</p>
-            <p class="text-stone-600">${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · Total <strong>${formatCLP(r.total)}</strong></p>
+            <p class="text-stone-600">${fechaCL(r.checkin)} → ${fechaCL(r.checkout)} · Total <strong>${formatCLP(r.total)}</strong> · Abono pedido <strong>${formatCLP(sugerido)}</strong></p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><label class="etiqueta">Abono recibido</label><input name="monto" type="number" min="0" class="campo" value="${sugerido}"></div>
-            <div><label class="etiqueta">Fecha</label><input name="fecha" type="date" class="campo" value="${hoyISO()}"></div>
-            <div><label class="etiqueta">Medio</label><select name="medio" class="campo">${MEDIOS.map(m => `<option>${m}</option>`).join('')}</select></div>
+
+        <div class="rounded-xl border-2 p-3" id="conf-comp-box">
+            <p class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2"><i class="fa-solid fa-receipt mr-1"></i>1. Comprobante del abono</p>
+            <div id="conf-comp"></div>
+            <label class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-bosque-700 underline cursor-pointer">
+                <i class="fa-solid fa-upload"></i><span id="conf-comp-lbl">${r.abono_comprobante ? 'Reemplazar comprobante' : 'Subir el comprobante que te mandó el cliente'}</span>
+                <input type="file" id="conf-comp-file" accept="image/*,application/pdf" class="hidden">
+            </label>
         </div>
-        <p id="conf-saldo" class="text-sm text-bosque-900"></p>
-        <label class="flex items-start gap-2 text-sm ${puedeCorreo ? '' : 'opacity-60'}">
-            <input type="checkbox" name="correo" class="w-4 h-4 mt-0.5 accent-bosque-700" ${puedeCorreo ? 'checked' : 'disabled'}>
-            <span>Enviar comprobante por correo a <strong>${esc(r.email || 'sin correo')}</strong>
-            ${!r.email ? '' : correoListo() ? '' : '<br><span class="text-xs text-amber-700">Falta conectar el correo automático (Contacto y textos).</span>'}</span>
+
+        <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">2. Pago recibido</p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label class="etiqueta">Abono recibido</label><input name="monto" type="number" min="0" class="campo" value="${sugerido}"></div>
+                <div><label class="etiqueta">Fecha</label><input name="fecha" type="date" class="campo" value="${hoyISO()}"></div>
+                <div><label class="etiqueta">Medio</label><select name="medio" class="campo">${MEDIOS.map(m => `<option>${m}</option>`).join('')}</select></div>
+            </div>
+            <p id="conf-saldo" class="text-sm text-bosque-900 mt-2"></p>
+        </div>
+
+        <label class="flex items-start gap-2 text-sm font-semibold bg-emerald-50 border border-emerald-200 rounded-xl p-3 cursor-pointer">
+            <input type="checkbox" name="verificado" class="w-5 h-5 mt-0.5 accent-bosque-700">
+            <span>Revisé el comprobante y el abono <u>llegó a mi cuenta</u>.</span>
         </label>
-        <label class="flex items-center gap-2 text-sm ${soloDigitos(r.telefono) ? '' : 'opacity-60'}">
-            <input type="checkbox" name="wa" class="w-4 h-4 accent-bosque-700" ${soloDigitos(r.telefono) ? 'checked' : 'disabled'}>
-            Avisar también por WhatsApp
-        </label>
+
+        <div class="space-y-1.5">
+            <label class="flex items-start gap-2 text-sm ${puedeCorreo ? '' : 'opacity-60'}">
+                <input type="checkbox" name="correo" class="w-4 h-4 mt-0.5 accent-bosque-700" ${puedeCorreo ? 'checked' : 'disabled'}>
+                <span>Enviar comprobante de reserva por correo a <strong>${esc(r.email || 'sin correo')}</strong>
+                ${!r.email ? '' : correoListo() ? '' : '<br><span class="text-xs text-amber-700">Falta conectar el correo automático (Contacto y textos).</span>'}</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm ${soloDigitos(r.telefono) ? '' : 'opacity-60'}">
+                <input type="checkbox" name="wa" class="w-4 h-4 accent-bosque-700" ${soloDigitos(r.telefono) ? 'checked' : 'disabled'}>
+                Avisar por WhatsApp (se abre con el mensaje listo; solo pulsas enviar)
+            </label>
+        </div>
+        <p id="conf-falta" class="text-xs text-red-700"></p>
         <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
-            <button type="button" class="btn btn-s" onclick="cerrarModal()">Cancelar</button>
+            <button type="button" class="btn btn-s" onclick="cerrarModal()">Volver</button>
             <button type="submit" class="btn btn-p !py-2.5"><i class="fa-solid fa-check"></i>Confirmar reserva</button>
         </div>
     </form>`);
+
     const f = $('form-conf');
-    const saldoTxt = () => { $('conf-saldo').innerHTML = `Saldo a pagar al terminar la estadía: <strong>${formatCLP(Math.max(r.total - (parseInt(f.monto.value, 10) || 0), 0))}</strong>`; };
-    f.monto.addEventListener('input', saldoTxt); saldoTxt();
+    const pintarComp = async () => {
+        const box = $('conf-comp-box'), cont = $('conf-comp');
+        if (!r.abono_comprobante) {
+            box.className = 'rounded-xl border-2 p-3 border-amber-300 bg-amber-50';
+            cont.innerHTML = `<p class="text-sm text-amber-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>El cliente todavía <strong>no sube</strong> el comprobante. Pídeselo por WhatsApp, o súbelo tú si ya te lo mandó.</p>`;
+        } else {
+            box.className = 'rounded-xl border-2 p-3 border-sky-200 bg-sky-50';
+            cont.innerHTML = '<p class="text-xs text-stone-500">Cargando comprobante…</p>';
+            try {
+                const u = await urlArchivoAbono(r.abono_comprobante);
+                cont.innerHTML = /\.pdf$/i.test(r.abono_comprobante)
+                    ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="btn btn-s"><i class="fa-regular fa-file-pdf text-red-600"></i>Abrir comprobante (PDF)</a>`
+                    : `<a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en grande"><img src="${esc(u)}" alt="Comprobante" class="max-h-72 rounded-lg border border-stone-200 bg-white"></a>`;
+            } catch (err) { cont.innerHTML = `<p class="text-xs text-red-700">${esc(msgError(err))}</p>`; }
+        }
+    };
+    pintarComp();
+    $('conf-comp-file').addEventListener('change', async e => {
+        const file = e.target.files[0]; e.target.value = '';
+        if (!file) return;
+        $('conf-comp-lbl').textContent = 'Subiendo…';
+        try {
+            const esPdf = file.type === 'application/pdf';
+            const blob = esPdf ? file : await comprimirImagen(file, 1800, 0.85);
+            const path = `${r.codigo}/${Date.now()}-admin.${esPdf ? 'pdf' : 'jpg'}`;
+            const up = await cabDb.storage.from('abonos').upload(path, blob, { contentType: esPdf ? 'application/pdf' : 'image/jpeg' });
+            if (up.error) throw up.error;
+            const { data, error } = await cabDb.from('cab_reservas').update({ abono_comprobante: path, abono_comprobante_at: new Date().toISOString() }).eq('id', r.id).select().single();
+            if (error) throw error;
+            Object.assign(r, data);
+            $('conf-comp-lbl').textContent = 'Reemplazar comprobante';
+            pintarComp(); validar();
+        } catch (err) { $('conf-comp-lbl').textContent = 'Subir el comprobante'; showToast(msgError(err), 'error'); }
+    });
+
+    const btn = f.querySelector('button[type=submit]');
+    const validar = () => {
+        const monto = parseInt(f.monto.value, 10) || 0;
+        const sinArchivoOk = f.medio.value === 'Efectivo' || monto === 0;
+        let falta = '';
+        if (!r.abono_comprobante && !sinArchivoOk) falta = 'Para confirmar, falta el comprobante del abono (o elige "Efectivo" si te pagaron en mano).';
+        else if (!f.verificado.checked) falta = 'Marca que revisaste el comprobante y que el abono llegó.';
+        $('conf-falta').textContent = falta;
+        btn.disabled = !!falta;
+        $('conf-saldo').innerHTML = `Saldo a pagar al terminar la estadía: <strong>${formatCLP(Math.max(r.total - monto, 0))}</strong>`;
+    };
+    ['input', 'change'].forEach(ev => f.addEventListener(ev, validar));
+    validar();
+
     f.addEventListener('submit', async e => {
         e.preventDefault();
-        const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+        if (btn.disabled) return;
+        const conCorreo = f.correo.checked, conWa = f.wa.checked;
+        const w = conWa ? reservarVentana() : null;     // en el mismo clic
+        btn.disabled = true;
         const monto = parseInt(f.monto.value, 10) || 0;
         const { data, error } = await cabDb.from('cab_reservas').update({
             estado: 'confirmada', abono_pagado: monto, abono_fecha: f.fecha.value || null, abono_medio: f.medio.value,
             abono_monto: r.abono_monto || monto, abono_pct: r.total ? Math.round((r.abono_monto || monto) * 100 / r.total) : 0
         }).eq('id', r.id).select().single();
-        if (error) { btn.disabled = false; return showToast(msgError(error), 'error'); }
+        if (error) { if (w) w.close(); btn.disabled = false; return showToast(msgError(error), 'error'); }
         Object.assign(r, data);
-        const conCorreo = f.correo.checked, conWa = f.wa.checked;
         cerrarModal(); renderTodo();
         showToast(`Reserva ${r.codigo} confirmada`);
-        if (conWa) abrirWhatsAppHuesped(r);
+        if (conWa) abrirEnVentana(w, linkWaHuesped(r), 'Avisar confirmación por WhatsApp');
+        if (conCorreo) await enviarComprobante(r);
+    });
+}
+
+// Cancelar = motivo + aviso por WhatsApp y correo
+function dialogoCancelar(r) {
+    const puedeCorreo = !!(r.email && correoListo());
+    abrirModal(`Cancelar reserva ${r.codigo}`, `
+    <form id="form-canc" class="space-y-4">
+        <div class="text-sm bg-red-50 rounded-xl p-3 border border-red-200 text-red-900">
+            <p><strong>${esc(r.nombre)}</strong> · ${esc(r.cabana_nombre)} · ${fechaCL(r.checkin)} → ${fechaCL(r.checkout)}</p>
+            <p class="text-xs mt-1">Las fechas quedarán libres para otras reservas.${r.abono_pagado ? ` Este cliente pagó un abono de <strong>${formatCLP(r.abono_pagado)}</strong>.` : ''}</p>
+        </div>
+        <div><label class="etiqueta">Motivo (se le informa al cliente, opcional)</label>
+            <textarea name="motivo" rows="2" maxlength="300" class="campo" placeholder="Ej: no recibimos el abono a tiempo"></textarea></div>
+        <div class="space-y-1.5">
+            <label class="flex items-center gap-2 text-sm ${soloDigitos(r.telefono) ? '' : 'opacity-60'}">
+                <input type="checkbox" name="wa" class="w-4 h-4 accent-bosque-700" ${soloDigitos(r.telefono) ? 'checked' : 'disabled'}>
+                Avisar por WhatsApp a ${esc(r.telefono || 'sin teléfono')} (se abre con el mensaje listo; solo pulsas enviar)
+            </label>
+            <label class="flex items-center gap-2 text-sm ${puedeCorreo ? '' : 'opacity-60'}">
+                <input type="checkbox" name="correo" class="w-4 h-4 accent-bosque-700" ${puedeCorreo ? 'checked' : 'disabled'}>
+                Avisar por correo a ${esc(r.email || 'sin correo')}${r.email && !correoListo() ? ' <span class="text-xs text-amber-700">(conecta el correo automático)</span>' : ''}
+            </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+            <button type="button" class="btn btn-s" onclick="cerrarModal()">Volver</button>
+            <button type="submit" class="btn btn-d !py-2.5"><i class="fa-solid fa-ban"></i>Cancelar reserva</button>
+        </div>
+    </form>`);
+    const f = $('form-canc');
+    f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const conWa = f.wa.checked, conCorreo = f.correo.checked;
+        const w = conWa ? reservarVentana() : null;     // en el mismo clic
+        const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+        const { data, error } = await cabDb.from('cab_reservas').update({ estado: 'cancelada', motivo_cancelacion: f.motivo.value.trim() }).eq('id', r.id).select().single();
+        if (error) { if (w) w.close(); btn.disabled = false; return showToast(/motivo_cancelacion/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql.' : msgError(error), 'error'); }
+        Object.assign(r, data);
+        cerrarModal(); renderTodo();
+        showToast(`Reserva ${r.codigo} cancelada`);
+        if (conWa) abrirEnVentana(w, linkWaHuesped(r), 'Avisar cancelación por WhatsApp');
         if (conCorreo) await enviarComprobante(r);
     });
 }
@@ -1213,7 +1386,8 @@ function comprobanteHTML(r) {
   </div>
   <div style="padding:22px 24px">
     <div style="display:inline-block;background:${r.estado === 'cancelada' ? '#fee2e2;color:#991b1b' : '#d1fae5;color:#065f46'};font-weight:700;font-size:12px;padding:5px 10px;border-radius:999px">${r.estado === 'cancelada' ? 'RESERVA CANCELADA' : estadoTxt}</div>
-    <p style="font-size:15px;color:#292524;margin:16px 0 4px">Hola <strong>${esc(r.nombre)}</strong>, este es el comprobante de tu reserva.</p>
+    <p style="font-size:15px;color:#292524;margin:16px 0 4px">Hola <strong>${esc(r.nombre)}</strong>, ${r.estado === 'cancelada' ? 'te informamos que tu reserva fue cancelada.' : 'este es el comprobante de tu reserva.'}</p>
+    ${r.estado === 'cancelada' && r.motivo_cancelacion ? `<p style="font-size:13px;color:#991b1b;margin:0 0 10px"><strong>Motivo:</strong> ${esc(r.motivo_cancelacion)}</p>` : ''}
     <p style="font-size:13px;color:#78716c;margin:0 0 14px">Código: <strong style="font-family:monospace;font-size:15px;color:#1d352c">${esc(r.codigo)}</strong></p>
     <table style="width:100%;border-collapse:collapse">
       ${fila('Cabaña', esc(r.cabana_nombre))}

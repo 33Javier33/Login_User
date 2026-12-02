@@ -145,6 +145,10 @@ alter table public.cab_reservas add column if not exists abono_fecha   date;
 alter table public.cab_reservas add column if not exists abono_medio   text not null default '';
 alter table public.cab_reservas add column if not exists saldo_pagado  boolean not null default false;
 alter table public.cab_reservas add column if not exists comprobante_enviado_at timestamptz;
+-- Comprobante de transferencia del abono (lo sube el cliente o el admin)
+alter table public.cab_reservas add column if not exists abono_comprobante    text not null default '';
+alter table public.cab_reservas add column if not exists abono_comprobante_at timestamptz;
+alter table public.cab_reservas add column if not exists motivo_cancelacion   text not null default '';
 
 -- Datos privados del admin (servicio de correo). Nadie más los puede leer.
 create table if not exists public.cab_privado (
@@ -385,6 +389,52 @@ create policy cab_fotos_modificar on storage.objects for update to authenticated
     with check (bucket_id = 'cabanas' and public.cab_es_admin());
 create policy cab_fotos_borrar on storage.objects for delete to authenticated
     using (bucket_id = 'cabanas' and public.cab_es_admin());
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- COMPROBANTES DE ABONO: bucket PRIVADO 'abonos'
+-- El cliente puede SUBIR (no ver ni borrar). Solo el admin puede verlos.
+-- ═══════════════════════════════════════════════════════════════════════
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('abonos', 'abonos', false, 6291456, array['image/jpeg','image/png','image/webp','image/heic','application/pdf'])
+on conflict (id) do update
+   set public = false, file_size_limit = 6291456,
+       allowed_mime_types = array['image/jpeg','image/png','image/webp','image/heic','application/pdf'];
+
+drop policy if exists cab_abonos_subir on storage.objects;
+drop policy if exists cab_abonos_admin on storage.objects;
+create policy cab_abonos_subir on storage.objects for insert to anon, authenticated
+    with check (bucket_id = 'abonos');
+create policy cab_abonos_admin on storage.objects for all to authenticated
+    using (bucket_id = 'abonos' and public.cab_es_admin())
+    with check (bucket_id = 'abonos' and public.cab_es_admin());
+
+-- El cliente asocia el archivo subido a SU reserva (código + teléfono)
+create or replace function public.cab_adjuntar_abono(p_codigo text, p_telefono text, p_path text)
+returns boolean
+language plpgsql security definer
+set search_path = public, storage
+as $$
+declare
+    v_id uuid;
+    v_tel text := regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g');
+begin
+    if length(v_tel) < 8 then raise exception 'Escribe el teléfono con el que hiciste la reserva.'; end if;
+    select r.id into v_id from public.cab_reservas r
+     where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
+       and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(v_tel, 8)
+       and r.estado in ('pendiente', 'confirmada');
+    if v_id is null then raise exception 'No encontramos una reserva pendiente con ese código y teléfono.'; end if;
+    if not exists (select 1 from storage.objects o where o.bucket_id = 'abonos' and o.name = p_path) then
+        raise exception 'No se encontró el archivo subido. Intenta de nuevo.';
+    end if;
+    update public.cab_reservas
+       set abono_comprobante = p_path, abono_comprobante_at = now()
+     where id = v_id;
+    return true;
+end;
+$$;
+revoke all on function public.cab_adjuntar_abono(text, text, text) from public;
+grant execute on function public.cab_adjuntar_abono(text, text, text) to anon, authenticated;
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- DATOS INICIALES (solo si no existen)

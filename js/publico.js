@@ -490,7 +490,9 @@ function mostrarConfirmacion(b) {
                          fila('Saldo al terminar la estadía:', formatCLP(b.total - b.abono_monto)) : '');
     const pagoBox = document.getElementById('modal-pago-box');
     const datosPago = (aj.datos_pago || '').trim();
-    pagoBox.classList.toggle('hidden', !(b.abono_monto && datosPago));
+    pagoBox.classList.toggle('hidden', !b.abono_monto);
+    ultimaReserva = { codigo: b.codigo, telefono: b.telefono };
+    document.getElementById('modal-abono-estado').textContent = '';
     document.getElementById('modal-pago-datos').textContent = datosPago;
 
     ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
@@ -515,6 +517,78 @@ Acepto la política de uso y el contrato de reserva. Quedo atento/a a la confirm
     }
     abrirModal('confirmation-modal');
 }
+
+// ==================== COMPROBANTE DEL ABONO ====================
+let ultimaReserva = null;
+const TIPOS_ABONO = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
+
+// Achica fotos grandes (las de celular pesan mucho). PDF y HEIC se suben tal cual.
+function achicarFoto(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return Promise.resolve(file);
+    return new Promise(res => {
+        const u = URL.createObjectURL(file), img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(u);
+            const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            cv.toBlob(b => res(b || file), 'image/jpeg', 0.85);
+        };
+        img.onerror = () => { URL.revokeObjectURL(u); res(file); };
+        img.src = u;
+    });
+}
+
+async function subirComprobanteAbono(codigo, telefono, file) {
+    if (!file) throw new Error('Elige la foto o el PDF del comprobante.');
+    if (!TIPOS_ABONO.includes(file.type)) throw new Error('El comprobante debe ser una foto (JPG, PNG) o un PDF.');
+    const blob = await achicarFoto(file);
+    if (blob.size > 6 * 1024 * 1024) throw new Error('El archivo es muy grande (máximo 6 MB).');
+    const esPdf = file.type === 'application/pdf';
+    const tipo = esPdf ? 'application/pdf' : (blob.type || file.type);
+    const ext = esPdf ? 'pdf' : tipo === 'image/heic' ? 'heic' : 'jpg';
+    const cod = String(codigo).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    const path = `${cod}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const up = await cabDb.storage.from('abonos').upload(path, blob, { contentType: tipo, upsert: false });
+    if (up.error) throw up.error;
+    const { error } = await cabDb.rpc('cab_adjuntar_abono', { p_codigo: cod, p_telefono: telefono, p_path: path });
+    if (error) throw error;
+}
+
+document.getElementById('modal-abono-file').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    const est = document.getElementById('modal-abono-estado');
+    if (!file || !ultimaReserva) return;
+    est.className = 'text-xs font-semibold text-amber-800';
+    est.textContent = 'Subiendo…';
+    try {
+        await subirComprobanteAbono(ultimaReserva.codigo, ultimaReserva.telefono, file);
+        est.className = 'text-xs font-semibold text-emerald-700';
+        est.textContent = '✓ Comprobante recibido. Te avisaremos al confirmarlo.';
+    } catch (err) {
+        est.className = 'text-xs font-semibold text-red-700';
+        est.textContent = msgError(err);
+    }
+});
+
+document.getElementById('abono-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('abono-enviar');
+    btn.disabled = true;
+    try {
+        const codigo = document.getElementById('abono-codigo').value;
+        if (!/^RL-?[A-Z0-9]{6}$/i.test(codigo.trim())) throw new Error('Revisa el código de reserva (ej: RL-1A2B3C).');
+        await subirComprobanteAbono(codigo, document.getElementById('abono-telefono').value, document.getElementById('abono-archivo').files[0]);
+        e.target.reset();
+        showToast('¡Comprobante recibido! Te avisaremos por correo cuando confirmemos tu reserva.');
+    } catch (err) {
+        showToast(msgError(err), 'error');
+    } finally {
+        btn.disabled = false;
+    }
+});
 
 // ==================== RESEÑAS ====================
 function estrellas(n, cls = 'text-amber-400', vacia = 'text-stone-200') {

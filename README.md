@@ -73,9 +73,14 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   desde el Gmail del admin (Google Apps Script, gratis, 100 correos/día). Se
   conecta una vez en *Contacto y textos → Correo automático*. Cada reserva
   tiene botón para ver/imprimir el comprobante y para reenviarlo.
-- **Calendario**: una fila por cabaña y una columna por día. Pinchar una
-  reserva muestra todos sus datos (y confirmar, cancelar, editar, WhatsApp…);
-  pinchar un día libre crea una reserva en esa cabaña y fecha.
+- **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
+  eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
+  muestra todos sus datos; pinchar un día libre crea una reserva ese día.
+- **Comprobante del abono**: el cliente sube la foto/PDF de su transferencia
+  (al reservar, o después con su código y teléfono). Para **Confirmar** hay que
+  ver ese comprobante (o subirlo el admin) y marcar que el abono llegó.
+- **Cancelar**: pide un motivo y abre WhatsApp con el aviso listo en el mismo
+  clic (y manda correo si está conectado).
 - **Textos de la página**: cambiar todos los títulos y textos de la página,
   la foto de portada y los horarios de llegada. Campo vacío = texto original.
 - **Cabañas y fotos**: crear/editar cabañas, precios, capacidad, equipamiento,

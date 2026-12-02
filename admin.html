@@ -141,14 +141,18 @@
                         <button id="cal-hoy" class="btn btn-s">Hoy</button>
                     </div>
                     <div class="flex flex-wrap items-center gap-3 text-xs">
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-400"></span>Pendiente</span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-600"></span>Confirmada</span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-stone-400"></span>Completada</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded border-2 border-dashed border-stone-500 bg-white"></span>Pendiente</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded bg-stone-600"></span>Confirmada</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-3 rounded bg-stone-300"></span>Completada</span>
                         <label class="flex items-center gap-1.5"><input type="checkbox" id="cal-canceladas" class="accent-bosque-700">Ver canceladas</label>
                     </div>
                 </div>
-                <p class="text-xs text-stone-500">Pincha una reserva para ver sus datos. Pincha un día libre para crear una reserva en esa cabaña y fecha.</p>
-                <div id="cal-grilla" class="bg-white rounded-2xl border border-stone-200 overflow-x-auto"></div>
+                <div class="bg-white rounded-2xl border border-stone-200 p-3">
+                    <p class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Cabañas a mostrar <span class="normal-case font-normal">(pincha para elegir)</span></p>
+                    <div id="cal-cabanas" class="flex flex-wrap gap-2"></div>
+                </div>
+                <p class="text-xs text-stone-500">Pincha una reserva para ver todos sus datos. Pincha un día libre para crear una reserva ese día.</p>
+                <div id="cal-grilla" class="bg-white rounded-2xl border border-stone-200 overflow-hidden"></div>
             </section>
 
             <!-- ========== CABAÑAS ========== -->
