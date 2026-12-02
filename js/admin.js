@@ -934,9 +934,20 @@ $('resenas-lista').addEventListener('click', async ev => {
 
 // ==================== INICIO ====================
 (async () => {
+    // Si se llegó desde el enlace del correo y venía vencido o ya usado, avisar.
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const errEnlace = hash.get('error_code') || hash.get('error');
     const { data } = await cabDb.auth.getSession();
     if (data.session) iniciarPanel(data.session);
-    else mostrarVista('login');
+    else {
+        mostrarVista('login');
+        if (errEnlace) {
+            errorLogin(/expired/i.test(errEnlace + (hash.get('error_description') || ''))
+                ? 'El enlace del correo ya venció o ya se usó. Pide un código nuevo.'
+                : 'No se pudo entrar con el enlace del correo. Pide un código nuevo.');
+            history.replaceState(null, '', location.pathname);
+        }
+    }
     cabDb.auth.onAuthStateChange((evento, session) => {
         if (evento === 'SIGNED_OUT') { panelIniciado = false; mostrarVista('login'); }
         // Entró pulsando el enlace del correo
