@@ -36,32 +36,16 @@
                 <h1 class="font-serif text-2xl font-bold text-bosque-950">Administración</h1>
                 <p class="text-xs text-stone-500 mt-1">Cabañas — acceso solo para el anfitrión</p>
             </div>
-            <!-- Paso 1: correo -->
-            <div id="login-paso1" class="space-y-4">
-                <div>
-                    <label class="etiqueta" for="login-email">Correo del administrador</label>
-                    <input id="login-email" type="email" autocomplete="username" class="campo" placeholder="tu-correo@gmail.com">
-                </div>
-                <button type="button" id="btn-enviar-codigo" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">
-                    <i class="fa-regular fa-envelope mr-1"></i>Enviar código al correo
-                </button>
+            <div>
+                <label class="etiqueta" for="login-email">Correo</label>
+                <input id="login-email" type="email" autocomplete="username" required class="campo" placeholder="tu-correo@gmail.com">
             </div>
-            <!-- Paso 2: código de 6 dígitos -->
-            <div id="login-paso2" class="hidden space-y-4">
-                <p class="text-xs text-stone-600 bg-bosque-50 border border-bosque-200 rounded-xl p-3">
-                    Te enviamos un correo a <strong id="login-email-mostrado"></strong>. Escribe aquí el código de 6 dígitos, o pulsa el enlace que trae el correo. Revisa también spam.
-                </p>
-                <div>
-                    <label class="etiqueta" for="login-codigo">Código</label>
-                    <input id="login-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10"
-                           class="campo text-center font-mono !text-2xl tracking-[.5em]" placeholder="••••••">
-                </div>
-                <button type="submit" id="btn-verificar" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">Verificar e ingresar</button>
-                <div class="flex justify-between text-xs">
-                    <button type="button" id="btn-cambiar-correo" class="text-stone-500 hover:underline">← Cambiar correo</button>
-                    <button type="button" id="btn-reenviar" class="text-bosque-700 font-semibold hover:underline disabled:text-stone-400 disabled:no-underline">Reenviar código</button>
-                </div>
+            <div>
+                <label class="etiqueta" for="login-clave">Clave (6 números)</label>
+                <input id="login-clave" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" required
+                       class="campo text-center font-mono !text-2xl tracking-[.5em]" placeholder="••••••">
             </div>
+            <button type="submit" id="btn-ingresar" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">Ingresar</button>
             <p id="login-error" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"></p>
             <a href="index.html" class="block text-center text-xs text-stone-500 hover:underline">← Volver a la página</a>
         </form>
@@ -227,6 +211,14 @@
                     </div>
                     <div class="flex justify-end"><button type="submit" class="btn btn-p !py-3 !px-6"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button></div>
                 </form>
+                <div class="bg-white rounded-2xl border border-stone-200 p-5 mt-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-key text-madera-600 mr-1"></i>Cambiar mi clave de acceso</h3>
+                        <p class="text-xs text-stone-500">6 números.</p>
+                    </div>
+                    <input id="nueva-clave" type="password" inputmode="numeric" maxlength="6" class="campo !w-40 text-center font-mono tracking-[.4em]" placeholder="••••••">
+                    <button type="button" id="btn-cambiar-clave" class="btn btn-p !py-3"><i class="fa-solid fa-key"></i>Cambiar clave</button>
+                </div>
             </section>
 
             <!-- ========== RESEÑAS ========== -->

@@ -7,8 +7,8 @@
 -- CÓMO APLICARLO
 --   1. Supabase → SQL Editor → pegar este archivo completo → Run.
 --      Se puede repetir sin miedo: usa IF NOT EXISTS / OR REPLACE.
---   2. Entrar a /admin.html con carlospn.interactive@gmail.com: llega un
---      código (o enlace) al correo. El usuario se crea solo la primera vez.
+--   2. Correr sql/clave_admin.sql con tu clave de 6 números y entrar a
+--      /admin.html con carlospn.interactive@gmail.com y esa clave.
 --
 -- SEGURIDAD (resumen)
 --   · Cualquiera puede VER cabañas, fotos, enlaces, ajustes y reseñas

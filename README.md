@@ -8,7 +8,7 @@ No toca ninguna tabla de socios.
 | Archivo | Qué es |
 |---|---|
 | `index.html` | Página pública: cabañas, galería, solicitud de reserva, ubicación, comentarios, política y contrato |
-| `admin.html` | Panel del anfitrión (entra con un código de 6 dígitos enviado al correo) |
+| `admin.html` | Panel del anfitrión (entra con correo + clave de 6 números) |
 | `js/publico.js` | Lógica de la página pública |
 | `js/admin.js` | Lógica del panel |
 | `js/comun.js` | Utilidades compartidas |
@@ -22,19 +22,11 @@ Una vez publicada, queda en `https://<tu-dominio>/` y el panel en
 
 1. **Base de datos**: Supabase (proyecto SOC) → *SQL Editor* → pegar
    `sql/cabanas_setup.sql` → *Run*. Se puede repetir sin problema.
-2. Entrar a `/admin.html`, escribir **carlospn.interactive@gmail.com** y pulsar
-   *Enviar código*. Llega un correo: se escribe el código o se pulsa el enlace.
-   No hay que crear el usuario a mano (se crea solo la primera vez) y ningún
-   otro correo puede entrar.
-
-   > Solo si el correo **no llega**: el correo de fábrica de Supabase tiene un
-   > límite bajo por hora y a veces solo envía a miembros del equipo del
-   > proyecto. En ese caso, configurar un SMTP en *Project Settings →
-   > Authentication → SMTP Settings*.
-   > Solo si el **enlace** del correo lleva a una página equivocada: agregar la
-   > dirección del sitio en *Authentication → URL Configuration*.
-3. Opcional: para que el correo muestre el código grande, en *Authentication →
-   Email Templates → Magic Link* agregar `{{ .Token }}` al texto.
+2. **Clave del admin**: SQL Editor → pegar `sql/clave_admin.sql` → cambiar
+   `123456` por tu clave de 6 números → *Run*.
+3. Entrar a `/admin.html` con **carlospn.interactive@gmail.com** y esa clave.
+   (La clave se puede cambiar después en *Contacto y textos*. Si se olvida, se
+   vuelve a correr `sql/clave_admin.sql` con una nueva.)
 4. Entrar a `/admin.html` → pestaña **Contacto y textos** → poner el
    **número de WhatsApp** y el **correo**. Sin número, el botón de WhatsApp no aparece.
 5. Revisar y ajustar la **Política de uso** y el **Contrato de reserva** (vienen
@@ -80,6 +72,5 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   las políticas RLS del SQL.
 - El público **no puede leer reservas** (nombres, teléfonos, correos). Solo ve
   fechas ocupadas mediante `cab_ocupacion()`.
-- Solo el correo de `cab_admins`, después de ingresar el código de 6 dígitos que
-  le llega por correo, puede modificar algo o subir fotos.
+- Solo el correo de `cab_admins`, con su clave, puede modificar algo o subir fotos.
 - Todos los textos que escriben los visitantes se muestran escapados (sin HTML).
