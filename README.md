@@ -22,30 +22,19 @@ Una vez publicada, queda en `https://<tu-dominio>/` y el panel en
 
 1. **Base de datos**: Supabase (proyecto SOC) → *SQL Editor* → pegar
    `sql/cabanas_setup.sql` → *Run*. Se puede repetir sin problema.
-2. **Usuario administrador**: *Authentication → Users → Add user → Create new user*
-   con el correo **carlospn.interactive@gmail.com** (pide una contraseña, pero no
-   se usa: pon cualquiera segura) y marcar *Auto Confirm User*.
-   El SQL ya deja ese correo autorizado en la tabla `cab_admins`.
-3. **Que llegue un código de 6 dígitos y no un link**: *Authentication → Email
-   Templates → Magic Link* (en algunas versiones: *Emails → Templates*) y
-   reemplazar el contenido por, por ejemplo:
-   ```html
-   <h2>Código de acceso — Cabañas</h2>
-   <p>Tu código para entrar al panel es:</p>
-   <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
-   <p>Vence en 1 hora. Si no lo pediste, ignora este correo.</p>
-   ```
-   En *Authentication → Providers → Email* revisar que **Email OTP Length** sea 6.
+2. Entrar a `/admin.html`, escribir **carlospn.interactive@gmail.com** y pulsar
+   *Enviar código*. Llega un correo: se escribe el código o se pulsa el enlace.
+   No hay que crear el usuario a mano (se crea solo la primera vez) y ningún
+   otro correo puede entrar.
 
-   **Ingreso**: en `/admin.html` se escribe el correo; si no coincide con el
-   administrador, no se envía nada. Si coincide, llega el código al correo, se
-   escribe y entra.
-
-   > Ojo: el servicio de correo que trae Supabase de fábrica solo envía a
-   > correos que sean miembros del equipo del proyecto y tiene un límite bajo
-   > (pocos correos por hora). Si el código no llega, agrega ese correo como
-   > miembro de la organización en Supabase o configura un SMTP propio en
-   > *Project Settings → Authentication → SMTP Settings* (Gmail, Resend, Brevo…).
+   > Solo si el correo **no llega**: el correo de fábrica de Supabase tiene un
+   > límite bajo por hora y a veces solo envía a miembros del equipo del
+   > proyecto. En ese caso, configurar un SMTP en *Project Settings →
+   > Authentication → SMTP Settings*.
+   > Solo si el **enlace** del correo lleva a una página equivocada: agregar la
+   > dirección del sitio en *Authentication → URL Configuration*.
+3. Opcional: para que el correo muestre el código grande, en *Authentication →
+   Email Templates → Magic Link* agregar `{{ .Token }}` al texto.
 4. Entrar a `/admin.html` → pestaña **Contacto y textos** → poner el
    **número de WhatsApp** y el **correo**. Sin número, el botón de WhatsApp no aparece.
 5. Revisar y ajustar la **Política de uso** y el **Contrato de reserva** (vienen

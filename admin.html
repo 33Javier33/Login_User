@@ -49,11 +49,11 @@
             <!-- Paso 2: código de 6 dígitos -->
             <div id="login-paso2" class="hidden space-y-4">
                 <p class="text-xs text-stone-600 bg-bosque-50 border border-bosque-200 rounded-xl p-3">
-                    Enviamos un código de 6 dígitos a <strong id="login-email-mostrado"></strong>. Revisa también la carpeta de spam.
+                    Te enviamos un correo a <strong id="login-email-mostrado"></strong>. Escribe aquí el código de 6 dígitos, o pulsa el enlace que trae el correo. Revisa también spam.
                 </p>
                 <div>
                     <label class="etiqueta" for="login-codigo">Código</label>
-                    <input id="login-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
+                    <input id="login-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10"
                            class="campo text-center font-mono !text-2xl tracking-[.5em]" placeholder="••••••">
                 </div>
                 <button type="submit" id="btn-verificar" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">Verificar e ingresar</button>

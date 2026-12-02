@@ -7,11 +7,8 @@
 -- CÓMO APLICARLO
 --   1. Supabase → SQL Editor → pegar este archivo completo → Run.
 --      Se puede repetir sin miedo: usa IF NOT EXISTS / OR REPLACE.
---   2. Supabase → Authentication → Users → "Add user" → "Create new user"
---      con el correo carlospn.interactive@gmail.com (la contraseña no se usa)
---      y marcar "Auto Confirm User".
---   3. Authentication → Email Templates → "Magic Link": el cuerpo debe incluir
---      {{ .Token }} para que llegue el código de 6 dígitos (ver README).
+--   2. Entrar a /admin.html con carlospn.interactive@gmail.com: llega un
+--      código (o enlace) al correo. El usuario se crea solo la primera vez.
 --
 -- SEGURIDAD (resumen)
 --   · Cualquiera puede VER cabañas, fotos, enlaces, ajustes y reseñas

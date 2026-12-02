@@ -32,8 +32,11 @@ function mostrarVista(cual) {
 }
 
 async function iniciarPanel(session) {
+    if (panelIniciado) return;
+    panelIniciado = true;
     const { data: esAdmin, error } = await cabDb.rpc('cab_es_admin');
     if (error || !esAdmin) {
+        panelIniciado = false;
         await cabDb.auth.signOut();
         mostrarVista('login');
         pasoLogin(1);
@@ -47,7 +50,12 @@ async function iniciarPanel(session) {
 }
 
 // ---- Ingreso con código de 6 dígitos enviado al correo (Supabase Auth OTP) ----
+// No hace falta crear el usuario a mano: se crea solo la primera vez. Igual
+// nadie más puede entrar, porque el panel exige que el correo esté en cab_admins.
+// Si el correo trae un enlace en vez de código, pulsarlo también abre el panel.
+const opcionesOtp = () => ({ shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname });
 let correoLogin = '';
+let panelIniciado = false;
 let esperaReenvio = null;
 
 function errorLogin(msg) {
@@ -84,7 +92,7 @@ async function enviarCodigo() {
         if (e1) throw e1;
         if (!autorizado) return errorLogin('Ese correo no corresponde al administrador de las cabañas.');
         // 2) Supabase envía el código. shouldCreateUser:false → no se crean cuentas nuevas.
-        const { error: e2 } = await cabDb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+        const { error: e2 } = await cabDb.auth.signInWithOtp({ email, options: opcionesOtp() });
         if (e2) throw e2;
         correoLogin = email;
         pasoLogin(2);
@@ -93,7 +101,7 @@ async function enviarCodigo() {
     } catch (err) {
         const m = err.message || '';
         if (/rate limit|security purposes|seconds/i.test(m)) errorLogin('Se pidieron demasiados códigos. Espera un momento y vuelve a intentar.');
-        else if (/signups not allowed|user not found/i.test(m)) errorLogin('El usuario administrador aún no existe en Supabase (Authentication → Users).');
+        else if (/signups not allowed|user not found/i.test(m)) errorLogin('Supabase tiene desactivado el registro por correo: crea el usuario en Authentication → Users.');
         else errorLogin(msgError(err));
     } finally {
         btn.disabled = false;
@@ -105,15 +113,14 @@ $('login-email').addEventListener('keydown', e => { if (e.key === 'Enter') { e.p
 $('btn-reenviar').addEventListener('click', async () => {
     $('login-email').value = correoLogin;
     errorLogin('');
-    const { error } = await cabDb.auth.signInWithOtp({ email: correoLogin, options: { shouldCreateUser: false } });
+    const { error } = await cabDb.auth.signInWithOtp({ email: correoLogin, options: opcionesOtp() });
     if (error) return errorLogin(/rate limit|security purposes|seconds/i.test(error.message) ? 'Espera un momento antes de pedir otro código.' : msgError(error));
     iniciarEsperaReenvio();
     showToast('Nuevo código enviado.');
 });
 $('btn-cambiar-correo').addEventListener('click', () => { errorLogin(''); pasoLogin(1); });
 $('login-codigo').addEventListener('input', e => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
-    if (e.target.value.length === 6) $('form-login').requestSubmit();
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
 });
 
 $('form-login').addEventListener('submit', async e => {
@@ -121,7 +128,7 @@ $('form-login').addEventListener('submit', async e => {
     if ($('login-paso2').classList.contains('hidden')) return enviarCodigo();
     errorLogin('');
     const token = $('login-codigo').value.trim();
-    if (!/^\d{6}$/.test(token)) return errorLogin('El código tiene 6 dígitos.');
+    if (!/^\d{6,10}$/.test(token)) return errorLogin('Escribe el código que llegó al correo (6 dígitos).');
     const btn = $('btn-verificar');
     btn.disabled = true;
     const { data, error } = await cabDb.auth.verifyOtp({ email: correoLogin, token, type: 'email' });
@@ -136,6 +143,7 @@ $('form-login').addEventListener('submit', async e => {
 });
 
 $('btn-salir').addEventListener('click', async () => {
+    panelIniciado = false;
     await cabDb.auth.signOut();
     mostrarVista('login');
 });
@@ -929,7 +937,9 @@ $('resenas-lista').addEventListener('click', async ev => {
     const { data } = await cabDb.auth.getSession();
     if (data.session) iniciarPanel(data.session);
     else mostrarVista('login');
-    cabDb.auth.onAuthStateChange((evento) => {
-        if (evento === 'SIGNED_OUT') mostrarVista('login');
+    cabDb.auth.onAuthStateChange((evento, session) => {
+        if (evento === 'SIGNED_OUT') { panelIniciado = false; mostrarVista('login'); }
+        // Entró pulsando el enlace del correo
+        if (evento === 'SIGNED_IN' && session) setTimeout(() => iniciarPanel(session), 0);
     });
 })();
