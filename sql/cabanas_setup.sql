@@ -7,10 +7,11 @@
 -- CÓMO APLICARLO
 --   1. Supabase → SQL Editor → pegar este archivo completo → Run.
 --      Se puede repetir sin miedo: usa IF NOT EXISTS / OR REPLACE.
---   2. Supabase → Authentication → Users → "Add user" → crear el usuario
---      administrador con correo y contraseña (marcar "Auto Confirm User").
---   3. Al final de este archivo, cambiar el correo de ejemplo por el del
---      administrador y volver a correr SOLO ese INSERT.
+--   2. Supabase → Authentication → Users → "Add user" → "Create new user"
+--      con el correo carlospn.interactive@gmail.com (la contraseña no se usa)
+--      y marcar "Auto Confirm User".
+--   3. Authentication → Email Templates → "Magic Link": el cuerpo debe incluir
+--      {{ .Token }} para que llegue el código de 6 dígitos (ver README).
 --
 -- SEGURIDAD (resumen)
 --   · Cualquiera puede VER cabañas, fotos, enlaces, ajustes y reseñas
@@ -22,7 +23,7 @@
 --     capacidad y choques, y calcula el total en el servidor (el navegador no
 --     puede inventar el precio).
 --   · Solo los correos listados en cab_admins, con sesión iniciada en
---     Supabase Auth y correo confirmado, pueden modificar algo.
+--     Supabase Auth (código de 6 dígitos al correo), pueden modificar algo.
 -- ═══════════════════════════════════════════════════════════════════════
 
 -- ── Administradores ─────────────────────────────────────────────────────
@@ -425,11 +426,23 @@ values
 on conflict (id) do nothing;
 
 -- ═══════════════════════════════════════════════════════════════════════
--- ADMINISTRADOR — cambiar el correo por el del usuario creado en
--- Authentication → Users, y correr este INSERT.
+-- ADMINISTRADOR — ingresa con un código de 6 dígitos que llega a su correo
 -- ═══════════════════════════════════════════════════════════════════════
-insert into public.cab_admins (email) values ('CAMBIAR-POR-TU-CORREO@ejemplo.cl')
+delete from public.cab_admins where email like 'CAMBIAR-POR-%';
+insert into public.cab_admins (email) values ('carlospn.interactive@gmail.com')
 on conflict (email) do nothing;
+
+-- El login pregunta esto ANTES de pedir el código: solo se envía si el correo
+-- escrito coincide con un administrador. Devuelve solo sí/no.
+create or replace function public.cab_correo_autorizado(p_email text)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+    select exists (select 1 from public.cab_admins where lower(email) = lower(btrim(coalesce(p_email, ''))));
+$$;
+revoke all on function public.cab_correo_autorizado(text) from public;
+grant execute on function public.cab_correo_autorizado(text) to anon, authenticated;
 
 -- Comprobación rápida:
 --   select * from public.cab_admins;

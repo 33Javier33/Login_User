@@ -36,9 +36,8 @@ async function iniciarPanel(session) {
     if (error || !esAdmin) {
         await cabDb.auth.signOut();
         mostrarVista('login');
-        const e = $('login-error');
-        e.textContent = error ? msgError(error) : 'Este usuario no está autorizado como administrador de las cabañas.';
-        e.classList.remove('hidden');
+        pasoLogin(1);
+        errorLogin(error ? msgError(error) : 'Este usuario no está autorizado como administrador de las cabañas.');
         return;
     }
     $('admin-usuario').textContent = session.user.email;
@@ -47,23 +46,92 @@ async function iniciarPanel(session) {
     cambiarTab(location.hash.replace('#', '') || 'reservas');
 }
 
+// ---- Ingreso con código de 6 dígitos enviado al correo (Supabase Auth OTP) ----
+let correoLogin = '';
+let esperaReenvio = null;
+
+function errorLogin(msg) {
+    const e = $('login-error');
+    e.textContent = msg || '';
+    e.classList.toggle('hidden', !msg);
+}
+function pasoLogin(n) {
+    $('login-paso1').classList.toggle('hidden', n !== 1);
+    $('login-paso2').classList.toggle('hidden', n !== 2);
+    if (n === 2) { $('login-email-mostrado').textContent = correoLogin; $('login-codigo').value = ''; $('login-codigo').focus(); }
+}
+function iniciarEsperaReenvio(seg = 60) {
+    const b = $('btn-reenviar');
+    clearInterval(esperaReenvio);
+    b.disabled = true;
+    const tick = () => {
+        if (seg <= 0) { clearInterval(esperaReenvio); b.disabled = false; b.textContent = 'Reenviar código'; return; }
+        b.textContent = `Reenviar en ${seg--} s`;
+    };
+    tick();
+    esperaReenvio = setInterval(tick, 1000);
+}
+
+async function enviarCodigo() {
+    errorLogin('');
+    const email = $('login-email').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return errorLogin('Escribe un correo válido.');
+    const btn = $('btn-enviar-codigo');
+    btn.disabled = true;
+    try {
+        // 1) El correo tiene que coincidir con el administrador registrado (tabla cab_admins).
+        const { data: autorizado, error: e1 } = await cabDb.rpc('cab_correo_autorizado', { p_email: email });
+        if (e1) throw e1;
+        if (!autorizado) return errorLogin('Ese correo no corresponde al administrador de las cabañas.');
+        // 2) Supabase envía el código. shouldCreateUser:false → no se crean cuentas nuevas.
+        const { error: e2 } = await cabDb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+        if (e2) throw e2;
+        correoLogin = email;
+        pasoLogin(2);
+        iniciarEsperaReenvio();
+        showToast('Código enviado. Revisa tu correo.');
+    } catch (err) {
+        const m = err.message || '';
+        if (/rate limit|security purposes|seconds/i.test(m)) errorLogin('Se pidieron demasiados códigos. Espera un momento y vuelve a intentar.');
+        else if (/signups not allowed|user not found/i.test(m)) errorLogin('El usuario administrador aún no existe en Supabase (Authentication → Users).');
+        else errorLogin(msgError(err));
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+$('btn-enviar-codigo').addEventListener('click', enviarCodigo);
+$('login-email').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); enviarCodigo(); } });
+$('btn-reenviar').addEventListener('click', async () => {
+    $('login-email').value = correoLogin;
+    errorLogin('');
+    const { error } = await cabDb.auth.signInWithOtp({ email: correoLogin, options: { shouldCreateUser: false } });
+    if (error) return errorLogin(/rate limit|security purposes|seconds/i.test(error.message) ? 'Espera un momento antes de pedir otro código.' : msgError(error));
+    iniciarEsperaReenvio();
+    showToast('Nuevo código enviado.');
+});
+$('btn-cambiar-correo').addEventListener('click', () => { errorLogin(''); pasoLogin(1); });
+$('login-codigo').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (e.target.value.length === 6) $('form-login').requestSubmit();
+});
+
 $('form-login').addEventListener('submit', async e => {
     e.preventDefault();
-    const err = $('login-error');
-    err.classList.add('hidden');
-    const btn = e.target.querySelector('button[type=submit]');
+    if ($('login-paso2').classList.contains('hidden')) return enviarCodigo();
+    errorLogin('');
+    const token = $('login-codigo').value.trim();
+    if (!/^\d{6}$/.test(token)) return errorLogin('El código tiene 6 dígitos.');
+    const btn = $('btn-verificar');
     btn.disabled = true;
-    const { data, error } = await cabDb.auth.signInWithPassword({
-        email: $('login-email').value.trim(),
-        password: $('login-pass').value
-    });
+    const { data, error } = await cabDb.auth.verifyOtp({ email: correoLogin, token, type: 'email' });
     btn.disabled = false;
     if (error) {
-        err.textContent = /invalid/i.test(error.message) ? 'Correo o contraseña incorrectos.' : msgError(error);
-        err.classList.remove('hidden');
-        return;
+        $('login-codigo').value = '';
+        return errorLogin(/expired|invalid/i.test(error.message) ? 'El código no coincide o ya venció. Revísalo o pide uno nuevo.' : msgError(error));
     }
-    $('login-pass').value = '';
+    clearInterval(esperaReenvio);
+    pasoLogin(1);
     iniciarPanel(data.session);
 });
 

@@ -8,7 +8,7 @@ No toca ninguna tabla de socios.
 | Archivo | Qué es |
 |---|---|
 | `index.html` | Página pública: cabañas, galería, solicitud de reserva, ubicación, comentarios, política y contrato |
-| `admin.html` | Panel del anfitrión (entra con correo y contraseña) |
+| `admin.html` | Panel del anfitrión (entra con un código de 6 dígitos enviado al correo) |
 | `js/publico.js` | Lógica de la página pública |
 | `js/admin.js` | Lógica del panel |
 | `js/comun.js` | Utilidades compartidas |
@@ -22,13 +22,30 @@ Una vez publicada, queda en `https://<tu-dominio>/` y el panel en
 
 1. **Base de datos**: Supabase (proyecto SOC) → *SQL Editor* → pegar
    `sql/cabanas_setup.sql` → *Run*. Se puede repetir sin problema.
-2. **Usuario administrador**: *Authentication → Users → Add user* → correo y
-   contraseña, marcar *Auto Confirm User*.
-3. **Autorizarlo**: en el SQL Editor:
-   ```sql
-   insert into public.cab_admins (email) values ('tu-correo@dominio.cl');
+2. **Usuario administrador**: *Authentication → Users → Add user → Create new user*
+   con el correo **carlospn.interactive@gmail.com** (pide una contraseña, pero no
+   se usa: pon cualquiera segura) y marcar *Auto Confirm User*.
+   El SQL ya deja ese correo autorizado en la tabla `cab_admins`.
+3. **Que llegue un código de 6 dígitos y no un link**: *Authentication → Email
+   Templates → Magic Link* (en algunas versiones: *Emails → Templates*) y
+   reemplazar el contenido por, por ejemplo:
+   ```html
+   <h2>Código de acceso — Cabañas</h2>
+   <p>Tu código para entrar al panel es:</p>
+   <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+   <p>Vence en 1 hora. Si no lo pediste, ignora este correo.</p>
    ```
-   (y borrar la fila de ejemplo: `delete from public.cab_admins where email like 'CAMBIAR%';`)
+   En *Authentication → Providers → Email* revisar que **Email OTP Length** sea 6.
+
+   **Ingreso**: en `/admin.html` se escribe el correo; si no coincide con el
+   administrador, no se envía nada. Si coincide, llega el código al correo, se
+   escribe y entra.
+
+   > Ojo: el servicio de correo que trae Supabase de fábrica solo envía a
+   > correos que sean miembros del equipo del proyecto y tiene un límite bajo
+   > (pocos correos por hora). Si el código no llega, agrega ese correo como
+   > miembro de la organización en Supabase o configura un SMTP propio en
+   > *Project Settings → Authentication → SMTP Settings* (Gmail, Resend, Brevo…).
 4. Entrar a `/admin.html` → pestaña **Contacto y textos** → poner el
    **número de WhatsApp** y el **correo**. Sin número, el botón de WhatsApp no aparece.
 5. Revisar y ajustar la **Política de uso** y el **Contrato de reserva** (vienen
@@ -74,6 +91,6 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   las políticas RLS del SQL.
 - El público **no puede leer reservas** (nombres, teléfonos, correos). Solo ve
   fechas ocupadas mediante `cab_ocupacion()`.
-- Solo usuarios con sesión de Supabase Auth, correo confirmado y presentes en
-  `cab_admins` pueden modificar algo o subir fotos.
+- Solo el correo de `cab_admins`, después de ingresar el código de 6 dígitos que
+  le llega por correo, puede modificar algo o subir fotos.
 - Todos los textos que escriben los visitantes se muestran escapados (sin HTML).

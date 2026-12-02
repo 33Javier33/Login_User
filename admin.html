@@ -36,16 +36,33 @@
                 <h1 class="font-serif text-2xl font-bold text-bosque-950">Administración</h1>
                 <p class="text-xs text-stone-500 mt-1">Cabañas — acceso solo para el anfitrión</p>
             </div>
-            <div>
-                <label class="etiqueta" for="login-email">Correo</label>
-                <input id="login-email" type="email" autocomplete="username" required class="campo">
+            <!-- Paso 1: correo -->
+            <div id="login-paso1" class="space-y-4">
+                <div>
+                    <label class="etiqueta" for="login-email">Correo del administrador</label>
+                    <input id="login-email" type="email" autocomplete="username" class="campo" placeholder="tu-correo@gmail.com">
+                </div>
+                <button type="button" id="btn-enviar-codigo" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">
+                    <i class="fa-regular fa-envelope mr-1"></i>Enviar código al correo
+                </button>
             </div>
-            <div>
-                <label class="etiqueta" for="login-pass">Contraseña</label>
-                <input id="login-pass" type="password" autocomplete="current-password" required class="campo">
+            <!-- Paso 2: código de 6 dígitos -->
+            <div id="login-paso2" class="hidden space-y-4">
+                <p class="text-xs text-stone-600 bg-bosque-50 border border-bosque-200 rounded-xl p-3">
+                    Enviamos un código de 6 dígitos a <strong id="login-email-mostrado"></strong>. Revisa también la carpeta de spam.
+                </p>
+                <div>
+                    <label class="etiqueta" for="login-codigo">Código</label>
+                    <input id="login-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
+                           class="campo text-center font-mono !text-2xl tracking-[.5em]" placeholder="••••••">
+                </div>
+                <button type="submit" id="btn-verificar" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-semibold text-sm">Verificar e ingresar</button>
+                <div class="flex justify-between text-xs">
+                    <button type="button" id="btn-cambiar-correo" class="text-stone-500 hover:underline">← Cambiar correo</button>
+                    <button type="button" id="btn-reenviar" class="text-bosque-700 font-semibold hover:underline disabled:text-stone-400 disabled:no-underline">Reenviar código</button>
+                </div>
             </div>
             <p id="login-error" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"></p>
-            <button type="submit" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white font-semibold text-sm">Ingresar</button>
             <a href="index.html" class="block text-center text-xs text-stone-500 hover:underline">← Volver a la página</a>
         </form>
     </div>
