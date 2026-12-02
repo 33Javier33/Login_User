@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Administración | Refugio del Llanquihue</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="js/tw-config.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="css/cabanas.css">
+    <style>
+        .tab-btn.activo { background: #234034; color: #fff; }
+        .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .85rem; border-radius: .7rem; font-size: .75rem; font-weight: 600; transition: all .15s; }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-p { background: #2a5040; color: #fff; } .btn-p:hover { background: #1d352c; }
+        .btn-s { background: #f5f5f4; color: #44403c; border: 1px solid #e7e5e4; } .btn-s:hover { background: #e7e5e4; }
+        .btn-d { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; } .btn-d:hover { background: #fee2e2; }
+        .btn-w { background: #059669; color: #fff; } .btn-w:hover { background: #047857; }
+        .chip { display: inline-flex; align-items: center; padding: .15rem .6rem; border-radius: 999px; font-size: .68rem; font-weight: 700; }
+        .est-pendiente { background: #fef3c7; color: #92400e; }
+        .est-confirmada { background: #d1fae5; color: #065f46; }
+        .est-cancelada { background: #fee2e2; color: #991b1b; }
+        .est-completada { background: #e7e5e4; color: #44403c; }
+    </style>
+</head>
+<body class="antialiased bg-stone-100 min-h-screen">
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LOGIN ==================== -->
+    <div id="vista-login" class="hidden min-h-screen items-center justify-center p-4 bg-bosque-950">
+        <form id="form-login" class="bg-white rounded-3xl p-8 w-full max-w-sm shadow-2xl space-y-5">
+            <div class="text-center">
+                <div class="w-12 h-12 rounded-xl bg-bosque-800 text-madera-200 flex items-center justify-center mx-auto mb-3"><i class="fa-solid fa-mountain-sun text-xl"></i></div>
+                <h1 class="font-serif text-2xl font-bold text-bosque-950">Administración</h1>
+                <p class="text-xs text-stone-500 mt-1">Cabañas — acceso solo para el anfitrión</p>
+            </div>
+            <div>
+                <label class="etiqueta" for="login-email">Correo</label>
+                <input id="login-email" type="email" autocomplete="username" required class="campo">
+            </div>
+            <div>
+                <label class="etiqueta" for="login-pass">Contraseña</label>
+                <input id="login-pass" type="password" autocomplete="current-password" required class="campo">
+            </div>
+            <p id="login-error" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3"></p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white font-semibold text-sm">Ingresar</button>
+            <a href="index.html" class="block text-center text-xs text-stone-500 hover:underline">← Volver a la página</a>
+        </form>
+    </div>
+
+    <!-- ==================== PANEL ==================== -->
+    <div id="vista-panel" class="hidden">
+        <header class="bg-bosque-950 text-white sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-bosque-800 text-madera-200 flex items-center justify-center"><i class="fa-solid fa-mountain-sun"></i></div>
+                    <div>
+                        <p class="font-serif font-bold leading-none">Panel del Anfitrión</p>
+                        <p id="admin-usuario" class="text-[11px] text-stone-400"></p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="index.html" target="_blank" class="btn bg-white/10 hover:bg-white/20"><i class="fa-solid fa-arrow-up-right-from-square"></i><span class="hidden sm:inline">Ver página</span></a>
+                    <button id="btn-salir" class="btn bg-white/10 hover:bg-white/20"><i class="fa-solid fa-right-from-bracket"></i><span class="hidden sm:inline">Salir</span></button>
+                </div>
+            </div>
+            <nav class="max-w-7xl mx-auto px-4 pb-3 flex gap-1.5 overflow-x-auto">
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="reservas"><i class="fa-regular fa-calendar-check"></i>Reservas <span id="badge-pend" class="chip est-pendiente hidden"></span></button>
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="cabanas"><i class="fa-solid fa-house-chimney"></i>Cabañas y fotos</button>
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="enlaces"><i class="fa-solid fa-link"></i>Enlaces</button>
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="ajustes"><i class="fa-brands fa-whatsapp"></i>Contacto y textos</button>
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="resenas"><i class="fa-regular fa-star"></i>Reseñas <span id="badge-res" class="chip est-pendiente hidden"></span></button>
+            </nav>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-4 py-6">
+
+            <!-- ========== RESERVAS ========== -->
+            <section id="tab-reservas" class="tab hidden space-y-4">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="res-resumen"></div>
+                <div class="bg-white rounded-2xl border border-stone-200 p-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label class="etiqueta">Período</label>
+                        <select id="f-periodo" class="campo !py-2">
+                            <option value="proximas">Próximas y en curso</option>
+                            <option value="pasadas">Pasadas</option>
+                            <option value="todas">Todas</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="etiqueta">Estado</label>
+                        <select id="f-estado" class="campo !py-2">
+                            <option value="">Todos (sin canceladas)</option>
+                            <option value="pendiente">Pendientes</option>
+                            <option value="confirmada">Confirmadas</option>
+                            <option value="completada">Completadas</option>
+                            <option value="cancelada">Canceladas</option>
+                            <option value="*">Todos</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="etiqueta">Cabaña</label>
+                        <select id="f-cabana" class="campo !py-2"><option value="">Todas</option></select>
+                    </div>
+                    <div>
+                        <label class="etiqueta">Ordenar por</label>
+                        <select id="f-orden" class="campo !py-2">
+                            <option value="checkin-asc">Llegada (más próxima primero)</option>
+                            <option value="checkin-desc">Llegada (más lejana primero)</option>
+                            <option value="creado-desc">Solicitud más reciente</option>
+                            <option value="nombre-asc">Nombre huésped (A-Z)</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[160px]">
+                        <label class="etiqueta">Buscar</label>
+                        <input id="f-texto" type="search" placeholder="Nombre, código, teléfono…" class="campo !py-2">
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="btn-nueva-reserva" class="btn btn-p"><i class="fa-solid fa-plus"></i>Nueva</button>
+                        <button id="btn-csv" class="btn btn-s" title="Descargar CSV"><i class="fa-solid fa-file-csv"></i></button>
+                        <button id="btn-recargar" class="btn btn-s" title="Recargar"><i class="fa-solid fa-rotate"></i></button>
+                    </div>
+                </div>
+                <div id="res-lista" class="space-y-6"></div>
+            </section>
+
+            <!-- ========== CABAÑAS ========== -->
+            <section id="tab-cabanas" class="tab hidden space-y-4">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm text-stone-600">Las cabañas inactivas no se muestran en la página.</p>
+                    <button id="btn-nueva-cabana" class="btn btn-p"><i class="fa-solid fa-plus"></i>Nueva cabaña</button>
+                </div>
+                <div id="cab-lista" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </section>
+
+            <!-- ========== ENLACES ========== -->
+            <section id="tab-enlaces" class="tab hidden space-y-4">
+                <div class="bg-white rounded-2xl border border-stone-200 p-4">
+                    <h3 class="font-bold text-bosque-950 mb-1">Agregar enlace</h3>
+                    <p class="text-xs text-stone-500 mb-4">Enlaces a otras páginas donde están publicadas las cabañas (Airbnb, Booking…) o redes del refugio. "General" se muestra en el pie de página.</p>
+                    <form id="form-enlace" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <input type="hidden" id="enl-id">
+                        <div class="md:col-span-3"><label class="etiqueta">Cabaña</label><select id="enl-cabana" class="campo !py-2"></select></div>
+                        <div class="md:col-span-2"><label class="etiqueta">Tipo</label><select id="enl-icono" class="campo !py-2"></select></div>
+                        <div class="md:col-span-2"><label class="etiqueta">Texto</label><input id="enl-titulo" required maxlength="40" class="campo !py-2" placeholder="Airbnb"></div>
+                        <div class="md:col-span-3"><label class="etiqueta">URL</label><input id="enl-url" type="url" required class="campo !py-2" placeholder="https://..."></div>
+                        <div class="md:col-span-2 flex gap-2">
+                            <button class="btn btn-p flex-1 justify-center" type="submit" id="enl-guardar"><i class="fa-solid fa-floppy-disk"></i>Guardar</button>
+                            <button class="btn btn-s hidden" type="button" id="enl-cancelar">✕</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="enl-lista" class="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100"></div>
+            </section>
+
+            <!-- ========== AJUSTES ========== -->
+            <section id="tab-ajustes" class="tab hidden">
+                <form id="form-ajustes" class="space-y-4">
+                    <div class="bg-white rounded-2xl border border-stone-200 p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <h3 class="md:col-span-2 font-bold text-bosque-950"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>Contacto</h3>
+                        <div>
+                            <label class="etiqueta">Número de WhatsApp (con código de país)</label>
+                            <input id="aj-whatsapp" class="campo" placeholder="+56 9 1234 5678">
+                            <p class="text-[11px] text-stone-500 mt-1">Aquí llegan todas las solicitudes de reserva. <a id="aj-wa-test" target="_blank" rel="noopener" class="text-emerald-700 underline">Probar enlace</a></p>
+                        </div>
+                        <div>
+                            <label class="etiqueta">Correo de contacto</label>
+                            <input id="aj-email" type="email" class="campo" placeholder="reservas@...">
+                        </div>
+                        <div>
+                            <label class="etiqueta">Nombre del sitio</label>
+                            <input id="aj-nombre" class="campo" maxlength="80">
+                        </div>
+                        <div>
+                            <label class="etiqueta">Dirección</label>
+                            <input id="aj-direccion" class="campo" maxlength="300">
+                        </div>
+                        <div>
+                            <label class="etiqueta">Latitud GPS</label>
+                            <input id="aj-lat" type="number" step="0.000001" class="campo" placeholder="-41.298450">
+                        </div>
+                        <div>
+                            <label class="etiqueta">Longitud GPS</label>
+                            <input id="aj-lng" type="number" step="0.000001" class="campo" placeholder="-72.812340">
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-scale-balanced text-madera-600 mr-1"></i>Política de uso y contrato de reserva</h3>
+                            <span id="aj-version" class="text-[11px] text-stone-500"></span>
+                        </div>
+                        <p class="text-xs text-stone-500">
+                            Usa <code>## Título</code> para los subtítulos y deja una línea en blanco entre párrafos.
+                            Puedes escribir <code>{nombre_sitio}</code>, <code>{whatsapp}</code> y <code>{email}</code> y se reemplazan solos.
+                            Cada reserva guarda una copia del texto que el huésped aceptó. <strong>Te recomendamos revisar estos textos con un abogado.</strong>
+                        </p>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div>
+                                <div class="flex justify-between items-center mb-1"><label class="etiqueta !mb-0">Política de uso de la página</label><button type="button" class="text-[11px] text-bosque-700 underline" data-preview="aj-politica">Vista previa</button></div>
+                                <textarea id="aj-politica" rows="16" class="campo font-mono !text-xs"></textarea>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center mb-1"><label class="etiqueta !mb-0">Contrato de reserva</label><button type="button" class="text-[11px] text-bosque-700 underline" data-preview="aj-contrato">Vista previa</button></div>
+                                <textarea id="aj-contrato" rows="16" class="campo font-mono !text-xs"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end"><button type="submit" class="btn btn-p !py-3 !px-6"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button></div>
+                </form>
+            </section>
+
+            <!-- ========== RESEÑAS ========== -->
+            <section id="tab-resenas" class="tab hidden space-y-4">
+                <p class="text-sm text-stone-600">Los comentarios enviados desde la página quedan ocultos hasta que los apruebes.</p>
+                <div id="resenas-lista" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ==================== MODAL GENÉRICO ==================== -->
+    <div id="modal" class="fixed inset-0 z-50 hidden items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-3 overflow-y-auto">
+        <div class="bg-white rounded-3xl w-full max-w-3xl shadow-2xl my-6 fade-in">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-stone-200">
+                <h3 id="modal-titulo" class="font-serif text-xl font-bold text-bosque-950"></h3>
+                <button type="button" onclick="cerrarModal()" class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="modal-cuerpo" class="p-6"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/config.js"></script>
+    <script src="js/comun.js"></script>
+    <script src="js/admin.js"></script>
+</body>
+</html>

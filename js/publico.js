@@ -1,0 +1,556 @@
+// ============================================================
+// CABAÑAS — página pública
+// Lee cabañas, enlaces, ajustes, reseñas y fechas ocupadas desde Supabase.
+// Las reservas se envían con la función cab_crear_reserva (el servidor valida
+// choques de fechas y calcula el total).
+// ============================================================
+
+const estado = {
+    ajustes: {},
+    cabanas: [],
+    enlaces: [],
+    ocupacion: [],
+    resenas: [],
+    fotoActiva: {},          // cabanaId -> índice de foto
+    lightbox: { cabanaId: null, idx: 0 },
+    legalActual: 'politica'
+};
+let ultimoResumen = '';
+
+const FOTO_VACIA = 'https://placehold.co/800x600/2a5040/eadcc3?text=Sin+foto';
+
+// ==================== CARGA ====================
+async function cargarTodo() {
+    const [aj, cabs, enl, ocu, res] = await Promise.all([
+        cabDb.from('cab_ajustes').select('*').eq('id', 1).maybeSingle(),
+        cabDb.from('cab_cabanas').select('*').eq('activa', true).order('orden').order('nombre'),
+        cabDb.from('cab_enlaces').select('*').eq('activo', true).order('orden'),
+        cabDb.rpc('cab_ocupacion'),
+        cabDb.from('cab_resenas').select('id,nombre,cabana_nombre,calificacion,comentario,creado').eq('aprobada', true).order('creado', { ascending: false }).limit(30)
+    ]);
+    const err = aj.error || cabs.error || enl.error || ocu.error || res.error;
+    if (err) throw err;
+    estado.ajustes = aj.data || {};
+    estado.cabanas = (cabs.data || []).map(c => ({ ...c, fotos: Array.isArray(c.fotos) ? c.fotos : [], amenidades: Array.isArray(c.amenidades) ? c.amenidades : [] }));
+    estado.enlaces = enl.data || [];
+    estado.ocupacion = ocu.data || [];
+    estado.resenas = res.data || [];
+}
+
+async function recargarOcupacion() {
+    const { data, error } = await cabDb.rpc('cab_ocupacion');
+    if (!error) estado.ocupacion = data || [];
+}
+
+// ==================== AJUSTES / CONTACTO ====================
+function aplicarAjustes() {
+    const aj = estado.ajustes;
+    const nombre = aj.nombre_sitio || 'Refugio del Llanquihue';
+    document.querySelectorAll('.js-nombre-sitio').forEach(el => { el.textContent = nombre; });
+    document.getElementById('anio').textContent = new Date().getFullYear();
+
+    const wa = soloDigitos(aj.whatsapp);
+    const navWa = document.getElementById('nav-whatsapp');
+    const ubWa = document.getElementById('ubicacion-whatsapp');
+    if (wa) {
+        navWa.href = linkWhatsApp(wa, `Hola! Quiero consultar por las cabañas de ${nombre}.`);
+        navWa.classList.remove('hidden'); navWa.classList.add('inline-flex');
+        ubWa.href = linkWhatsApp(wa, `Hola! Necesito ayuda con la ubicación de ${nombre}.`);
+        ubWa.classList.remove('hidden');
+    }
+
+    document.getElementById('direccion-texto').textContent = aj.direccion || 'Puerto Varas, Región de Los Lagos, Chile.';
+    const lat = Number(aj.gps_lat), lng = Number(aj.gps_lng);
+    const hayGps = aj.gps_lat != null && aj.gps_lng != null && isFinite(lat) && isFinite(lng);
+    const gpsBox = document.getElementById('gps-box');
+    if (hayGps) {
+        document.getElementById('gps-coords').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        const d = 0.04;
+        document.getElementById('mapa-iframe').src =
+            `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d * 1.6}%2C${lat - d}%2C${lng + d * 1.6}%2C${lat + d}&layer=mapnik&marker=${lat}%2C${lng}`;
+        document.getElementById('mapa-externo').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    } else {
+        gpsBox.classList.add('hidden');
+        document.getElementById('mapa-iframe').src = 'https://www.openstreetmap.org/export/embed.html?bbox=-73.0250%2C-41.3450%2C-72.7800%2C-41.2700&layer=mapnik';
+        document.getElementById('mapa-externo').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(aj.direccion || 'Puerto Varas')}`;
+    }
+
+    // Pie: contacto
+    const partes = [];
+    if (wa) partes.push(`WhatsApp: <a class="text-stone-200 font-medium hover:underline" target="_blank" rel="noopener noreferrer" href="${esc(linkWhatsApp(wa))}">+${esc(wa)}</a>`);
+    if (aj.email) partes.push(`Correo: <a class="text-stone-200 hover:underline" href="mailto:${esc(aj.email)}">${esc(aj.email)}</a>`);
+    document.getElementById('footer-contacto').innerHTML = partes.length ? 'Contacto directo anfitrión: ' + partes.join(' • ') : '';
+
+    // Pie: enlaces generales
+    const generales = estado.enlaces.filter(e => !e.cabana_id && urlSegura(e.url));
+    document.getElementById('footer-links').innerHTML = generales.map(e => `
+        <a href="${esc(urlSegura(e.url))}" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-bosque-900 hover:bg-bosque-800 text-stone-200 text-xs font-semibold transition">
+            <i class="${iconoEnlace(e.icono)}"></i><span>${esc(e.titulo)}</span>
+        </a>`).join('');
+}
+
+// ==================== CABAÑAS ====================
+function fotosDe(c) { return c.fotos.length ? c.fotos : [{ url: FOTO_VACIA, caption: c.nombre }]; }
+
+function renderCabanas() {
+    const grid = document.getElementById('cabins-grid');
+    const select = document.getElementById('cabin-select');
+    const reviewSel = document.getElementById('review-cabin');
+    const previo = select.value;
+
+    if (!estado.cabanas.length) {
+        grid.innerHTML = `<div class="lg:col-span-3 text-center py-16 text-stone-500 text-sm">Pronto publicaremos nuestras cabañas.</div>`;
+        select.innerHTML = '<option value="">Sin cabañas disponibles</option>';
+        reviewSel.innerHTML = '<option value="">—</option>';
+        return;
+    }
+
+    select.innerHTML = estado.cabanas.map(c =>
+        `<option value="${esc(c.id)}">${esc(c.nombre)} — ${formatCLP(c.precio_noche)} / noche (Máx. ${c.capacidad} pers.)</option>`).join('');
+    if (previo && estado.cabanas.some(c => c.id === previo)) select.value = previo;
+    reviewSel.innerHTML = '<option value="">(Sin especificar)</option>' +
+        estado.cabanas.map(c => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
+
+    grid.innerHTML = estado.cabanas.map(c => {
+        const fotos = fotosDe(c);
+        const idx = Math.min(estado.fotoActiva[c.id] || 0, fotos.length - 1);
+        const actual = fotos[idx];
+        const enlaces = estado.enlaces.filter(e => e.cabana_id === c.id && urlSegura(e.url));
+        const disponible = /disponible/i.test(c.etiqueta || '');
+        return `
+        <article class="bg-white rounded-3xl overflow-hidden border border-stone-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
+            <div>
+                <div class="relative h-64 overflow-hidden bg-stone-200">
+                    <img src="${esc(actual.url)}" alt="${esc(actual.caption || c.nombre)}" loading="lazy"
+                         onerror="this.onerror=null;this.src='${FOTO_VACIA}'"
+                         data-accion="lightbox" data-cabana="${esc(c.id)}" data-idx="${idx}"
+                         class="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition duration-500">
+                    ${c.etiqueta ? `<div class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-xs font-bold backdrop-blur-md ${disponible ? 'bg-bosque-900/80 text-emerald-300' : 'bg-amber-900/85 text-amber-200'}">• ${esc(c.etiqueta)}</div>` : ''}
+                    <button type="button" data-accion="lightbox" data-cabana="${esc(c.id)}" data-idx="${idx}" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 text-white text-xs flex items-center justify-center transition" title="Ampliar galería">
+                        <i class="fa-solid fa-expand pointer-events-none"></i>
+                    </button>
+                    ${fotos.length > 1 ? `
+                    <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                        <div class="flex gap-1.5 bg-black/45 backdrop-blur-md p-1.5 rounded-xl overflow-x-auto max-w-[75%]">
+                            ${fotos.map((f, i) => `
+                                <button type="button" data-accion="thumb" data-cabana="${esc(c.id)}" data-idx="${i}"
+                                    class="w-10 h-7 shrink-0 rounded-lg overflow-hidden border-2 transition ${i === idx ? 'border-madera-400 scale-105' : 'border-transparent opacity-75 hover:opacity-100'}">
+                                    <img src="${esc(f.url)}" alt="" loading="lazy" class="w-full h-full object-cover pointer-events-none">
+                                </button>`).join('')}
+                        </div>
+                        <span class="text-[11px] font-semibold text-white bg-black/50 backdrop-blur-md px-2.5 py-1 rounded-lg shrink-0">${idx + 1}/${fotos.length} fotos</span>
+                    </div>` : ''}
+                </div>
+                <div class="p-6">
+                    <div class="flex flex-wrap items-center gap-3 text-xs font-semibold text-stone-500 mb-2">
+                        <span><i class="fa-solid fa-users text-bosque-700 mr-1"></i>Hasta ${c.capacidad} huéspedes</span>
+                        <span>•</span>
+                        <span><i class="fa-solid fa-bed text-bosque-700 mr-1"></i>${c.dormitorios} dorm.</span>
+                        <span>•</span>
+                        <span><i class="fa-solid fa-bath text-bosque-700 mr-1"></i>${c.banos} baño${c.banos > 1 ? 's' : ''}</span>
+                    </div>
+                    <h3 class="font-serif text-2xl font-bold text-bosque-950">${esc(c.nombre)}</h3>
+                    ${c.lema ? `<p class="text-xs text-stone-500 mt-1">${esc(c.lema)}</p>` : ''}
+                    ${c.descripcion ? `<p class="text-sm text-stone-600 mt-3 leading-relaxed whitespace-pre-line">${esc(c.descripcion)}</p>` : ''}
+                    ${c.amenidades.length ? `
+                    <div class="grid grid-cols-2 gap-2 mt-5 pt-4 border-t border-stone-100">
+                        ${c.amenidades.map(a => `
+                            <div class="flex items-center gap-2 text-xs text-stone-700 font-medium">
+                                <i class="fa-solid ${esc(/^fa-[a-z0-9-]+$/.test(a.icon) ? a.icon : 'fa-check')} text-madera-600 w-4 text-center"></i>
+                                <span>${esc(a.label)}</span>
+                            </div>`).join('')}
+                    </div>` : ''}
+                    ${enlaces.length ? `
+                    <div class="mt-5 pt-4 border-t border-stone-100">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2">También publicada en</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${enlaces.map(e => `
+                                <a href="${esc(urlSegura(e.url))}" target="_blank" rel="noopener noreferrer"
+                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition">
+                                    <i class="${iconoEnlace(e.icono)}"></i>${esc(e.titulo)}
+                                </a>`).join('')}
+                        </div>
+                    </div>` : ''}
+                </div>
+            </div>
+            <div class="px-6 pb-6 pt-2 flex items-center justify-between gap-3">
+                <div>
+                    <span class="text-[11px] text-stone-400 block">Tarifa por noche</span>
+                    <span class="text-lg font-serif font-bold text-bosque-900">${formatCLP(c.precio_noche)}</span>
+                </div>
+                <button type="button" data-accion="reservar" data-cabana="${esc(c.id)}" class="px-4 py-2.5 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                    <span class="pointer-events-none">Reservar ésta</span><i class="fa-solid fa-calendar-plus pointer-events-none"></i>
+                </button>
+            </div>
+        </article>`;
+    }).join('');
+}
+
+document.getElementById('cabins-grid').addEventListener('click', ev => {
+    const el = ev.target.closest('[data-accion]');
+    if (!el) return;
+    const id = el.dataset.cabana;
+    const idx = parseInt(el.dataset.idx || '0', 10);
+    if (el.dataset.accion === 'thumb') { estado.fotoActiva[id] = idx; renderCabanas(); }
+    else if (el.dataset.accion === 'lightbox') abrirLightbox(id, idx);
+    else if (el.dataset.accion === 'reservar') {
+        document.getElementById('cabin-select').value = id;
+        actualizarGuests();
+        actualizarResumen();
+        document.getElementById('agendar').scrollIntoView({ behavior: 'smooth' });
+    }
+});
+
+// ==================== LIGHTBOX ====================
+function abrirLightbox(cabanaId, idx) {
+    estado.lightbox = { cabanaId, idx };
+    pintarLightbox();
+    abrirModal('lightbox-modal');
+}
+function changeLightboxSlide(paso) {
+    const c = estado.cabanas.find(x => x.id === estado.lightbox.cabanaId);
+    if (!c) return;
+    const n = fotosDe(c).length;
+    estado.lightbox.idx = (estado.lightbox.idx + paso + n) % n;
+    pintarLightbox();
+}
+function pintarLightbox() {
+    const c = estado.cabanas.find(x => x.id === estado.lightbox.cabanaId);
+    if (!c) return;
+    const fotos = fotosDe(c);
+    const f = fotos[estado.lightbox.idx];
+    document.getElementById('lightbox-img').src = f.url;
+    document.getElementById('lightbox-title').textContent = `${c.nombre} (${estado.lightbox.idx + 1}/${fotos.length})`;
+    document.getElementById('lightbox-caption').textContent = f.caption || '';
+}
+
+// ==================== MODALES ====================
+function abrirModal(id) { const m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
+function cerrarModal(id) { const m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') ['lightbox-modal', 'legal-modal', 'confirmation-modal'].forEach(cerrarModal);
+    if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
+        if (e.key === 'ArrowLeft') changeLightboxSlide(-1);
+        if (e.key === 'ArrowRight') changeLightboxSlide(1);
+    }
+});
+
+function abrirLegal(cual) {
+    estado.legalActual = cual;
+    const aj = estado.ajustes;
+    const texto = cual === 'contrato' ? aj.contrato_reserva : aj.politica_uso;
+    document.getElementById('legal-body').innerHTML = texto
+        ? textoLegalHTML(texto, aj)
+        : '<p class="text-sm text-stone-500">Este texto aún no ha sido publicado por el anfitrión.</p>';
+    document.querySelectorAll('.legal-tab').forEach(b => {
+        const on = b.dataset.legal === cual;
+        b.className = 'legal-tab px-3 py-1.5 rounded-lg text-xs font-bold ' + (on ? 'bg-bosque-800 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200');
+    });
+    document.getElementById('legal-version').textContent = aj.textos_actualizados
+        ? 'Última actualización: ' + new Date(aj.textos_actualizados).toLocaleDateString('es-CL') : '';
+    document.getElementById('legal-body').scrollTop = 0;
+    abrirModal('legal-modal');
+}
+function aceptarLegal() {
+    document.getElementById('accept-terms').checked = true;
+    cerrarModal('legal-modal');
+}
+
+// ==================== FORMULARIO ====================
+function cabanaSel() {
+    const id = document.getElementById('cabin-select').value;
+    return estado.cabanas.find(c => c.id === id) || estado.cabanas[0];
+}
+
+function actualizarGuests() {
+    const c = cabanaSel();
+    const cap = c ? c.capacidad : 6;
+    const ad = document.getElementById('adults-count');
+    const ni = document.getElementById('children-count');
+    const adPrev = parseInt(ad.value || '2', 10), niPrev = parseInt(ni.value || '0', 10);
+    ad.innerHTML = Array.from({ length: cap }, (_, i) => `<option value="${i + 1}">${i + 1} Adulto${i ? 's' : ''}</option>`).join('');
+    ad.value = String(Math.min(Math.max(adPrev, 1), cap));
+    const maxNi = Math.max(cap - 1, 0);
+    ni.innerHTML = Array.from({ length: maxNi + 1 }, (_, i) => `<option value="${i}">${i === 0 ? 'Sin niños' : i + ' Niño' + (i > 1 ? 's' : '')}</option>`).join('');
+    ni.value = String(Math.min(niPrev, maxNi));
+}
+
+function initFechas() {
+    const hoy = isoLocal(new Date());
+    const ci = document.getElementById('checkin-date');
+    const co = document.getElementById('checkout-date');
+    ci.min = hoy;
+    ci.value = sumarDias(hoy, 1);
+    co.min = sumarDias(ci.value, 1);
+    co.value = sumarDias(ci.value, 2);
+    ci.addEventListener('change', () => {
+        if (!ci.value) return;
+        const sig = sumarDias(ci.value, 1);
+        co.min = sig;
+        if (!co.value || co.value <= ci.value) co.value = sig;
+    });
+}
+
+function ocupadasDe(cabanaId) {
+    return estado.ocupacion.filter(o => o.cabana_id === cabanaId);
+}
+function chocaFechas(cabanaId, ini, fin) {
+    return ocupadasDe(cabanaId).some(o => ini < o.checkout && fin > o.checkin);
+}
+
+function actualizarResumen() {
+    const c = cabanaSel();
+    if (!c) return;
+    const ci = document.getElementById('checkin-date').value;
+    const co = document.getElementById('checkout-date').value;
+    const adultos = parseInt(document.getElementById('adults-count').value || '1', 10);
+    const ninos = parseInt(document.getElementById('children-count').value || '0', 10);
+
+    const img = document.getElementById('summary-cabin-img');
+    img.src = fotosDe(c)[0].url;
+    img.onerror = () => { img.onerror = null; img.src = FOTO_VACIA; };
+    document.getElementById('summary-cabin-name').textContent = c.nombre;
+    document.getElementById('summary-cabin-cap').textContent = `Hasta ${c.capacidad} huéspedes • ${c.dormitorios} dormitorio${c.dormitorios === 1 ? '' : 's'}`;
+    document.getElementById('summary-cabin-rate').textContent = `${formatCLP(c.precio_noche)} / noche`;
+
+    const ocup = ocupadasDe(c.id);
+    const aviso = document.getElementById('blocked-dates-text');
+    if (ocup.length) {
+        aviso.innerHTML = `<strong>Fechas ya tomadas en ${esc(c.nombre)}:</strong> ` +
+            ocup.map(o => `${fechaCL(o.checkin)} al ${fechaCL(o.checkout)}`).join(', ') +
+            '. (La salida de un huésped puede coincidir con tu llegada.)';
+    } else {
+        aviso.textContent = `Todas las fechas próximas están disponibles para ${c.nombre}.`;
+    }
+
+    document.getElementById('summary-checkin').textContent = fechaCL(ci);
+    document.getElementById('summary-checkout').textContent = fechaCL(co);
+    document.getElementById('summary-time').textContent = document.getElementById('arrival-time').value.split(' (')[0];
+    document.getElementById('summary-guests').textContent =
+        `${adultos} Adulto${adultos > 1 ? 's' : ''}${ninos > 0 ? `, ${ninos} Niño${ninos > 1 ? 's' : ''}` : ''}`;
+
+    const noches = Math.max(nochesEntre(ci, co), 1);
+    const subtotal = c.precio_noche * noches;
+    document.getElementById('summary-nights-label').textContent = `${formatCLP(c.precio_noche)} x ${noches} noche${noches > 1 ? 's' : ''}`;
+    document.getElementById('summary-subtotal').textContent = formatCLP(subtotal);
+    document.getElementById('summary-cleaning').textContent = formatCLP(c.aseo);
+    document.getElementById('summary-total').textContent = formatCLP(subtotal + c.aseo);
+}
+
+function mostrarError(msg) {
+    document.getElementById('form-error-text').textContent = msg;
+    document.getElementById('form-error').classList.remove('hidden');
+}
+
+document.getElementById('booking-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    document.getElementById('form-error').classList.add('hidden');
+    const c = cabanaSel();
+    if (!c) return mostrarError('No hay cabañas disponibles en este momento.');
+
+    const datos = {
+        cabana_id: c.id,
+        checkin: document.getElementById('checkin-date').value,
+        checkout: document.getElementById('checkout-date').value,
+        hora_llegada: document.getElementById('arrival-time').value,
+        adultos: parseInt(document.getElementById('adults-count').value, 10),
+        ninos: parseInt(document.getElementById('children-count').value, 10),
+        tinaja: document.getElementById('hottub-ready').checked,
+        nombre: document.getElementById('guest-name').value.trim(),
+        telefono: document.getElementById('guest-phone').value.trim(),
+        email: document.getElementById('guest-email').value.trim(),
+        notas: document.getElementById('guest-notes').value.trim(),
+        acepto_textos: document.getElementById('accept-terms').checked
+    };
+
+    // Validaciones rápidas (el servidor vuelve a validar todo)
+    if (!datos.checkin || !datos.checkout) return mostrarError('Indica las fechas de llegada y salida.');
+    if (datos.checkout <= datos.checkin) return mostrarError('La fecha de salida debe ser al menos un día posterior a la llegada.');
+    if (datos.adultos + datos.ninos > c.capacidad) return mostrarError(`${c.nombre} tiene capacidad máxima para ${c.capacidad} personas.`);
+    if (chocaFechas(c.id, datos.checkin, datos.checkout)) return mostrarError(`Las fechas se cruzan con otra reserva en ${c.nombre}. Elige otro rango.`);
+    if (datos.nombre.length < 3) return mostrarError('Ingresa tu nombre y apellido.');
+    if (soloDigitos(datos.telefono).length < 8) return mostrarError('Ingresa un teléfono válido, idealmente con código de país (+56 9 ...).');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(datos.email)) return mostrarError('Ingresa un correo electrónico válido.');
+    if (!datos.acepto_textos) return mostrarError('Debes aceptar la Política de uso y el Contrato de reserva.');
+
+    const btn = document.getElementById('booking-submit');
+    btn.disabled = true;
+    const txt = btn.querySelector('span').textContent;
+    btn.querySelector('span').textContent = 'Enviando...';
+    try {
+        const { data, error } = await cabDb.rpc('cab_crear_reserva', { p: datos });
+        if (error) throw error;
+        const r = Array.isArray(data) ? data[0] : data;
+        mostrarConfirmacion({ ...datos, codigo: r.codigo, total: r.total, noches: r.noches, cabana_nombre: c.nombre });
+        e.target.reset();
+        document.getElementById('hottub-ready').checked = true;
+        initFechasValores();
+        await recargarOcupacion();
+        actualizarGuests();
+        actualizarResumen();
+    } catch (err) {
+        mostrarError(msgError(err));
+        await recargarOcupacion();
+        actualizarResumen();
+    } finally {
+        btn.disabled = false;
+        btn.querySelector('span').textContent = txt;
+    }
+});
+
+function initFechasValores() {
+    const hoy = isoLocal(new Date());
+    const ci = document.getElementById('checkin-date');
+    const co = document.getElementById('checkout-date');
+    ci.value = sumarDias(hoy, 1);
+    co.min = sumarDias(ci.value, 1);
+    co.value = sumarDias(ci.value, 2);
+    const c = cabanaSel();
+    if (c) document.getElementById('cabin-select').value = c.id;
+}
+
+function mostrarConfirmacion(b) {
+    const aj = estado.ajustes;
+    const nombreSitio = aj.nombre_sitio || 'Refugio del Llanquihue';
+    document.getElementById('modal-booking-code').textContent = b.codigo;
+    const fila = (k, v, cls = '') => `<div class="flex justify-between gap-3 py-1 border-b border-stone-200 last:border-0"><span class="text-stone-500">${k}</span><strong class="text-right ${cls}">${esc(v)}</strong></div>`;
+    document.getElementById('modal-summary-box').innerHTML =
+        fila('Huésped:', b.nombre, 'text-stone-900') +
+        fila('Cabaña:', b.cabana_nombre, 'text-bosque-900') +
+        fila('Estadía:', `${fechaCL(b.checkin)} al ${fechaCL(b.checkout)} (${b.noches} noche${b.noches > 1 ? 's' : ''})`) +
+        fila('Hora de llegada:', b.hora_llegada, 'text-madera-700') +
+        fila('Tinaja caliente lista:', b.tinaja ? 'Sí, solicitada' : 'No requerida') +
+        fila('Total estimado:', formatCLP(b.total), 'text-bosque-900 text-base');
+
+    ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
+- Código: ${b.codigo}
+- Nombre: ${b.nombre}
+- Cabaña: ${b.cabana_nombre}
+- Check-in: ${fechaCL(b.checkin)} | Check-out: ${fechaCL(b.checkout)} (${b.noches} noches)
+- Hora estimada de llegada: ${b.hora_llegada}
+- Huéspedes: ${b.adultos} adultos, ${b.ninos} niños
+- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}
+- Total estimado: ${formatCLP(b.total)}${b.notas ? '\n- Notas: ' + b.notas : ''}
+Acepto la política de uso y el contrato de reserva. Quedo atento/a a la confirmación.`;
+
+    const waBtn = document.getElementById('modal-whatsapp-btn');
+    const wa = linkWhatsApp(aj.whatsapp, ultimoResumen);
+    if (wa) { waBtn.href = wa; waBtn.classList.remove('hidden'); waBtn.classList.add('flex'); }
+    else { waBtn.classList.add('hidden'); waBtn.classList.remove('flex'); }
+
+    const mailBtn = document.getElementById('modal-email-btn');
+    if (aj.email) {
+        mailBtn.href = `mailto:${aj.email}?subject=${encodeURIComponent('Solicitud de reserva ' + b.codigo)}&body=${encodeURIComponent(ultimoResumen)}`;
+        mailBtn.classList.remove('hidden'); mailBtn.classList.add('flex');
+    }
+    abrirModal('confirmation-modal');
+}
+
+// ==================== RESEÑAS ====================
+function estrellas(n, cls = 'text-amber-400', vacia = 'text-stone-200') {
+    return Array.from({ length: 5 }, (_, i) => `<i class="fa-solid fa-star ${i < n ? cls : vacia}"></i>`).join('');
+}
+
+function renderResenas() {
+    const lista = estado.resenas;
+    const cont = document.getElementById('reviews-list');
+    const box = document.getElementById('rating-box');
+    if (!lista.length) {
+        cont.innerHTML = `<div class="md:col-span-2 bg-white rounded-3xl p-8 border border-stone-200/80 text-center text-sm text-stone-500">
+            Aún no hay comentarios publicados. ¡Sé el primero en contar tu experiencia!</div>`;
+        box.classList.add('hidden'); box.classList.remove('flex');
+        document.getElementById('hero-rating').textContent = '★★★★★';
+        document.getElementById('hero-rating-label').textContent = 'Comparte tu experiencia';
+        return;
+    }
+    const prom = lista.reduce((a, r) => a + r.calificacion, 0) / lista.length;
+    document.getElementById('avg-rating-display').textContent = prom.toFixed(1);
+    document.getElementById('avg-rating-stars').innerHTML = estrellas(Math.round(prom));
+    document.getElementById('reviews-count-display').textContent = lista.length;
+    box.classList.remove('hidden'); box.classList.add('flex');
+    document.getElementById('hero-rating').textContent = prom.toFixed(1) + ' ★';
+
+    cont.innerHTML = lista.map(r => {
+        const f = new Date(r.creado);
+        return `
+        <div class="bg-white rounded-3xl p-6 border border-stone-200/80 flex flex-col justify-between fade-in">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-full bg-bosque-100 text-bosque-800 font-bold text-sm flex items-center justify-center">${esc(r.nombre.charAt(0).toUpperCase())}</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-stone-900 leading-none">${esc(r.nombre)}</h4>
+                            <span class="text-[11px] text-stone-400">${MESES[f.getMonth()]} ${f.getFullYear()}</span>
+                        </div>
+                    </div>
+                    <div class="text-xs flex gap-0.5">${estrellas(r.calificacion)}</div>
+                </div>
+                <p class="text-sm text-stone-600 leading-relaxed whitespace-pre-line">"${esc(r.comentario)}"</p>
+            </div>
+            ${r.cabana_nombre ? `<div class="mt-4 pt-3 border-t border-stone-100 text-[11px] text-bosque-700 font-semibold"><i class="fa-solid fa-house-chimney mr-1"></i>${esc(r.cabana_nombre)}</div>` : ''}
+        </div>`;
+    }).join('');
+}
+
+document.querySelectorAll('.star-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const val = parseInt(btn.dataset.star, 10);
+        document.getElementById('review-rating').value = val;
+        document.querySelectorAll('.star-btn').forEach(b => {
+            b.innerHTML = `<i class="fa-solid fa-star ${parseInt(b.dataset.star, 10) <= val ? 'text-amber-400' : 'text-stone-300'}"></i>`;
+        });
+    });
+});
+
+document.getElementById('review-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const nombre = document.getElementById('review-name').value.trim();
+    const comentario = document.getElementById('review-comment').value.trim();
+    if (nombre.length < 2 || comentario.length < 5) return showToast('Completa tu nombre y un comentario.', 'warning');
+    const btn = this.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+        const { error } = await cabDb.from('cab_resenas').insert({
+            nombre, comentario,
+            cabana_nombre: document.getElementById('review-cabin').value,
+            calificacion: parseInt(document.getElementById('review-rating').value, 10)
+        });
+        if (error) throw error;
+        this.reset();
+        document.getElementById('review-rating').value = '5';
+        document.querySelectorAll('.star-btn').forEach(b => { b.innerHTML = '<i class="fa-solid fa-star text-amber-400"></i>'; });
+        showToast('¡Gracias! Tu comentario se publicará cuando el anfitrión lo revise.');
+    } catch (err) {
+        showToast(msgError(err), 'error');
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+// ==================== INICIO ====================
+window.addEventListener('DOMContentLoaded', async () => {
+    initFechas();
+    try {
+        await cargarTodo();
+    } catch (err) {
+        console.error(err);
+        showToast('No se pudo cargar la información: ' + msgError(err), 'error');
+        document.getElementById('cabins-grid').innerHTML =
+            `<div class="lg:col-span-3 text-center py-16 text-stone-500 text-sm">No se pudo cargar la información. Recarga la página en unos momentos.</div>`;
+        document.getElementById('blocked-dates-text').textContent = 'No se pudo consultar la disponibilidad.';
+        return;
+    }
+    aplicarAjustes();
+    renderCabanas();
+    actualizarGuests();
+    actualizarResumen();
+    renderResenas();
+
+    ['cabin-select', 'checkin-date', 'checkout-date', 'arrival-time', 'adults-count', 'children-count'].forEach(id => {
+        document.getElementById(id).addEventListener('change', () => {
+            if (id === 'cabin-select') actualizarGuests();
+            actualizarResumen();
+        });
+    });
+});

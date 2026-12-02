@@ -1,730 +1,497 @@
 <!DOCTYPE html>
-<html lang="es" class="dark scroll-smooth">
+<html lang="es" class="scroll-smooth">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#020617">
-    <title>SocioComision Premium | Dashboard 2026</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Refugio del Llanquihue | Cabañas & Check-in en Puerto Varas</title>
+    <meta name="description" content="Cabañas con tinaja privada en Puerto Varas. Revisa disponibilidad y coordina tu reserva por WhatsApp.">
 
-    <!-- Tailwind -->
-    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        background: '#020617',
-                        surface: '#0f172a',
-                        primary: '#6366f1',
-                        accent: '#10b981',
-                        danger: '#f43f5e'
-                    },
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    animation: {
-                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-                    }
-                }
-            }
-        }
-    </script>
-
-    <!-- Icons & Fonts -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&family=JetBrains+Mono:wght@500;700&family=DM+Mono:wght@400;500&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-
-    <style>
-        /* ═══════════════════════════════════════════
-           VARIABLES Y DISEÑO GLOBAL UNIFICADO
-        ═══════════════════════════════════════════ */
-        :root {
-            --mon-bg:      #020617;
-            --mon-surface: #0f172a;
-            --mon-card:    rgba(15, 23, 42, 0.6);
-            --mon-border:  rgba(255, 255, 255, 0.08);
-            --mon-accent:  #6366f1;
-            --mon-accent2: #10b981;
-            --mon-warn:    #ff6b35;
-            --mon-text:    #f8fafc;
-            --mon-muted:   #94a3b8;
-        }
-
-        body {
-            background-color: var(--mon-bg);
-            color: var(--mon-text);
-            font-family: 'Inter', sans-serif;
-            -webkit-tap-highlight-color: transparent;
-            overflow-x: hidden;
-            position: relative;
-            min-height: 100vh;
-        }
-
-        /* FONDO UNIFICADO PARA TODO EL APP */
-        body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            background-image:
-                linear-gradient(rgba(0, 229, 160, 0.025) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(0, 229, 160, 0.025) 1px, transparent 1px);
-            background-size: 40px 40px;
-            pointer-events: none;
-            z-index: -1;
-        }
-
-        .ambient-light {
-            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-            background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #020617 60%);
-            z-index: -2; pointer-events: none;
-        }
-
-        /* ── TARJETA UNIVERSAL (MISMA ESTÉTICA EN TODO EL APP) ── */
-        .card-universal {
-            background: var(--mon-card);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--mon-border);
-            border-radius: 1.25rem;
-            padding: 1.25rem;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            cursor: pointer;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
-        }
-
-        .card-universal.is-online { 
-            border-color: rgba(16, 185, 129, 0.3); 
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.7) 0%, rgba(16, 185, 129, 0.05) 100%); 
-        }
-        .card-universal.is-offline { opacity: 0.65; }
-        .card-universal.is-blocked { border-color: rgba(244, 63, 94, 0.3); }
-        .card-universal:active { transform: scale(0.96); background: rgba(30,41,59,0.8); }
-
-        /* VISTAS DINÁMICAS (Mosaico / Fila) */
-        .contenedor-socios.mosaico { 
-            display: grid !important; 
-            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
-            gap: 12px; 
-        }
-        .contenedor-socios.mosaico .card-universal {
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-        }
-
-        .contenedor-socios.fila {
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 10px;
-        }
-        .contenedor-socios.fila .card-universal {
-            flex-direction: row;
-            align-items: center;
-            text-align: left;
-            padding: 0.85rem 1.25rem;
-            gap: 1.25rem;
-        }
-
-        /* ELEMENTOS INTERNOS */
-        .mon-avatar { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: white; flex-shrink: 0; }
-        .card-name { font-size: 13px; font-weight: 700; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-        .card-area { font-size: 9px; color: var(--mon-muted); font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: 0.06em; }
-        .status-pill { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 12px; font-size: 8px; font-family: 'DM Mono', monospace; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-        .is-online .status-pill { background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); }
-        .is-offline .status-pill { background: rgba(255, 255, 255, 0.04); color: var(--mon-muted); border: 1px solid var(--mon-border); }
-        .status-dot { width: 6px; height: 6px; border-radius: 50%; }
-        .is-online .status-dot { background: #10b981; box-shadow: 0 0 6px #10b981; animation: blink 2s infinite; }
-        .mon-footer-mini { display: flex; flex-direction: column; gap: 1px; width: 100%; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px; margin-top: 8px; }
-        .mini-label { font-size: 7px; color: var(--mon-muted); text-transform: uppercase; }
-        .mini-value { font-size: 10px; font-family: 'DM Mono', monospace; color: var(--mon-text); }
-
-        /* ── MODALES (ALTO CONTRASTE REFORZADO) ── */
-        .modal-sheet, .mon-modal-overlay { position: fixed; inset: 0; z-index: 1000; display: none; align-items: flex-end; justify-content: center; }
-        .mon-modal-overlay { align-items: center; padding: 20px; }
-        .modal-sheet.open, .mon-modal-overlay.open { display: flex; }
-        .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); }
-        .modal-content, .mon-modal-box {
-            background: #0f172a !important; 
-            border-top: 1px solid rgba(255,255,255,0.15);
-            color: #f8fafc !important;
-            box-shadow: 0 -20px 50px rgba(0,0,0,0.5);
-            position: relative; z-index: 10;
-        }
-        .modal-content { width: 100%; border-radius: 2rem 2rem 0 0; max-height: 92vh; overflow-y: auto; padding-bottom: 100px; }
-        .mon-modal-box { width: 100%; max-width: 480px; border-radius: 24px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); }
-
-        /* STATS KPIs */
-        .mon-stats-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 1.5rem; }
-        .mon-stat-box {
-            background: var(--mon-card); border: 1px solid var(--mon-border);
-            border-radius: 18px; padding: 14px 20px; text-align: center;
-            min-width: 90px; position: relative; overflow: hidden;
-            backdrop-filter: blur(10px);
-        }
-        .mon-stat-box::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
-        .mon-stat-box.online::before  { background: var(--mon-accent2); }
-        .mon-stat-box.total::before   { background: var(--mon-accent); }
-        .mon-stat-box.offline::before { background: var(--mon-muted); }
-        .mon-stat-box.pct::before     { background: #fbbf24; }
-        .mon-stat-num { font-size: 26px; font-weight: 800; line-height: 1; margin-bottom: 4px; font-family: 'DM Mono', monospace; }
-        .mon-stat-box.online .mon-stat-num { color: var(--mon-accent2); }
-        .mon-stat-box.total  .mon-stat-num { color: var(--mon-accent); }
-        .mon-stat-box.offline .mon-stat-num { color: var(--mon-muted); }
-        .mon-stat-box.pct .mon-stat-num { color: #fbbf24; }
-        .mon-stat-label { font-size: 9px; font-family: 'DM Mono', monospace; color: var(--mon-muted); text-transform: uppercase; letter-spacing: 0.1em; }
-
-        /* INPUTS Y FILTROS */
-        .search-input { background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); transition: all 0.3s ease; }
-        .search-input:focus { border-color: var(--mon-accent); background: rgba(30, 41, 59, 0.8); }
-        .select-app {
-            background: rgba(30, 41, 59, 0.7);
-            border: 1px solid var(--mon-border);
-            color: #cbd5e1; font-size: 10px; font-weight: 800; padding: 10px 16px;
-            border-radius: 14px; outline: none; cursor: pointer;
-            text-transform: uppercase; appearance: none; min-width: 130px; text-align: center;
-        }
-
-        .editable-input { background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; color: #ffffff !important; width: 100%; padding: 0.75rem 1rem; border-radius: 0.75rem; font-size: 0.95rem; font-weight: 500; }
-        .editable-input:disabled { background: rgba(0, 0, 0, 0.2) !important; border-color: transparent !important; color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0; }
-
-        .nav-dock {
-            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-            width: auto; min-width: 240px;
-            background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(20px);
-            border-radius: 2rem; display: flex; justify-content: center;
-            padding: 0.6rem 1.2rem; z-index: 90;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.5); gap: 1.2rem;
-        }
-        .nav-item { color: #64748b; padding: 0.5rem 1rem; border-radius: 1rem; transition: all 0.2s ease; display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; cursor: pointer; }
-        .nav-item.active { color: white; background: rgba(99, 102, 241, 0.25); }
-        .active-btn { color: #6366f1 !important; background: rgba(99, 102, 241, 0.15) !important; }
-
-        .app-section { display: none; }
-        .app-section.active { display: block; }
-        @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-    </style>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="js/tw-config.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="css/cabanas.css">
 </head>
-<body>
+<body class="antialiased selection:bg-bosque-700 selection:text-white">
 
-<div class="ambient-light"></div>
-<div id="toast-container"></div>
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-<!-- HEADER -->
-<header class="p-4 flex justify-between items-center sticky top-0 bg-[#020617]/85 backdrop-blur-md z-40 border-b border-white/5">
-    <div class="flex items-center gap-3">
-        <div class="relative w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
-            <div class="absolute inset-0 bg-gradient-to-tr from-indigo-600 to-violet-500"></div>
-            <span class="material-icons-round text-white relative z-10 text-lg">bolt</span>
-        </div>
-        <div>
-            <h1 class="text-base font-black italic tracking-tighter text-white leading-tight">SOCIO<span class="text-indigo-400">COMISION</span></h1>
-            <div class="flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <p id="last-update-text" class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Sistema Online</p>
-            </div>
-        </div>
-    </div>
-    <div class="flex items-center gap-3">
-        <div id="monRefreshRing" class="w-6 h-6 border-2 border-white/5 border-t-indigo-500 rounded-full hidden"></div>
-        <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full shadow-[0_0_10px_#10b981] animate-pulse"></span>
-    </div>
-</header>
-
-<main class="px-4 pb-32 mt-4 max-w-5xl mx-auto">
-
-    <!-- ════════════════════════════════════
-         SECCIÓN A: INICIO
-    ════════════════════════════════════ -->
-    <div id="seccion-controles" class="app-section active space-y-6">
-        
-        <!-- KPIs RESTAURADOS -->
-        <div class="mon-stats-row">
-            <div class="mon-stat-box total">
-                <div class="mon-stat-num" id="total-users">0</div>
-                <div class="mon-stat-label">Total</div>
-            </div>
-            <div class="mon-stat-box online">
-                <div class="mon-stat-num" id="active-users">0</div>
-                <div class="mon-stat-label">En Sala</div>
-            </div>
-            <div class="mon-stat-box offline">
-                <div class="mon-stat-num" id="inactive-users">0</div>
-                <div class="mon-stat-label">Bloq.</div>
-            </div>
-        </div>
-
-        <div class="flex flex-col gap-4">
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-xs font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
-                    <span class="material-icons-round text-indigo-400 text-sm">group</span> Gestión Socios
-                </h2>
-                <div class="flex bg-slate-800/50 p-1 rounded-xl border border-white/5">
-                    <button id="btnViewList" onclick="setHomeView('fila')" class="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 transition-all">
-                        <span class="material-icons-round text-lg">format_list_bulleted</span>
-                    </button>
-                    <button id="btnViewGrid" onclick="setHomeView('mosaico')" class="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 transition-all">
-                        <span class="material-icons-round text-lg">grid_view</span>
-                    </button>
+    <!-- ==================== NAVEGACIÓN ==================== -->
+    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-20">
+                <a href="#" class="flex items-center gap-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-bosque-800 text-madera-200 flex items-center justify-center shadow-sm group-hover:bg-bosque-700 transition">
+                        <i class="fa-solid fa-mountain-sun text-lg"></i>
+                    </div>
+                    <div>
+                        <span class="js-nombre-sitio font-serif font-bold text-lg sm:text-xl text-bosque-950 tracking-tight block leading-none">Refugio del Llanquihue</span>
+                        <span class="text-xs text-stone-500 font-medium tracking-wide">Puerto Varas • Los Lagos</span>
+                    </div>
+                </a>
+                <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
+                    <a href="#cabanas" class="hover:text-bosque-700 transition">Nuestras Cabañas</a>
+                    <a href="#ubicacion" class="hover:text-bosque-700 transition">Cómo Llegar</a>
+                    <a href="#resenas" class="hover:text-bosque-700 transition">Comentarios</a>
+                    <button type="button" onclick="abrirLegal('politica')" class="hover:text-bosque-700 transition">Políticas</button>
+                </nav>
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <a id="nav-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition" title="Escríbenos por WhatsApp">
+                        <i class="fa-brands fa-whatsapp text-emerald-600 text-base"></i>
+                        <span class="hidden sm:inline">WhatsApp</span>
+                    </a>
+                    <a href="#agendar" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-bosque-800 hover:bg-bosque-900 shadow-sm transition">
+                        <span>Reservar</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </a>
                 </div>
             </div>
-
-            <!-- Filtros Inicio -->
-            <div class="flex gap-2 overflow-x-auto no-scrollbar px-1">
-                <select id="homeFilterArea" class="select-app" onchange="renderDBList()">
-                    <option value="ALL">Área</option>
-                </select>
-                <select id="homeFilterSection" class="select-app" onchange="renderDBList()">
-                    <option value="ALL">Contrato</option>
-                </select>
-            </div>
         </div>
+    </header>
 
-        <section id="seccion-live">
-            <div id="live-monitor-grid" class="contenedor-socios mosaico">
-                <div class="col-span-full py-10 text-center text-slate-700 text-xs font-mono animate-pulse">Cargando...</div>
+    <!-- ==================== HERO ==================== -->
+    <section class="relative min-h-[78vh] flex items-center justify-center overflow-hidden">
+        <img id="hero-img" src="https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1920&q=80"
+             alt="Cabaña en el bosque del sur de Chile"
+             onerror="this.onerror=null;this.src='https://placehold.co/1920x1080/1d352c/eadcc3?text=Refugio+del+Llanquihue'"
+             class="absolute inset-0 w-full h-full object-cover object-center scale-105">
+        <div class="absolute inset-0 hero-overlay"></div>
+
+        <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center text-white py-16">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-madera-100 text-xs sm:text-sm font-medium mb-6">
+                <i class="fa-solid fa-location-dot text-madera-300"></i>
+                <span>Km 14 Ruta 225, Camino a Ensenada • Puerto Varas</span>
             </div>
-        </section>
-
-        <section id="seccion-db" class="space-y-4 pt-4 border-t border-white/5">
-            <div class="sticky top-[73px] z-30">
-                <div class="relative">
-                    <input type="text" id="searchInput" placeholder="Buscar socio..." class="w-full search-input rounded-2xl py-4 pl-12 pr-4 text-sm text-white outline-none" oninput="renderDBList()">
-                    <span class="material-icons-round absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-                </div>
+            <h1 class="font-serif text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-tight mb-6">
+                Tu descanso entre el bosque nativo y el volcán Osorno
+            </h1>
+            <p class="max-w-2xl mx-auto text-base sm:text-lg text-stone-200 mb-10 leading-relaxed">
+                Cabañas de arquitectura patagónica equipadas con tinaja caliente privada, combustión lenta y conexión Starlink. Elige tus fechas y coordina tu reserva directamente por WhatsApp.
+            </p>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+                <a href="#agendar" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-madera-500 hover:bg-madera-600 text-white font-semibold text-base shadow-lg shadow-black/25 transition flex items-center justify-center gap-2">
+                    <i class="fa-regular fa-clock"></i><span>Solicitar Reserva</span>
+                </a>
+                <a href="#cabanas" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-semibold text-base transition flex items-center justify-center gap-2">
+                    <span>Explorar Cabañas</span><i class="fa-solid fa-chevron-down text-xs"></i>
+                </a>
             </div>
-            <div id="users-table-body" class="contenedor-socios fila pb-10"></div>
-        </section>
-    </div>
-
-    <!-- ════════════════════════════════════
-         SECCIÓN B: MONITOR
-    ════════════════════════════════════ -->
-    <div id="seccion-monitor" class="app-section space-y-6">
-        
-        <div class="mon-stats-row">
-            <div class="mon-stat-box online">
-                <div class="mon-stat-num" id="countOnline">0</div>
-                <div class="mon-stat-label">En línea</div>
-            </div>
-            <div class="mon-stat-box total">
-                <div class="mon-stat-num" id="countTotal">0</div>
-                <div class="mon-stat-label">Total</div>
-            </div>
-            <div class="mon-stat-box offline">
-                <div class="mon-stat-num" id="countOffline">0</div>
-                <div class="mon-stat-label">Offline</div>
-            </div>
-            <div class="mon-stat-box pct">
-                <div class="mon-stat-num" id="countPct">0%</div>
-                <div class="mon-stat-label">Presencia</div>
-            </div>
-        </div>
-
-        <!-- Filtros Monitor -->
-        <div class="flex gap-2 overflow-x-auto no-scrollbar">
-            <select id="monFilterArea" class="select-app" onchange="monApplySearch()">
-                <option value="ALL">Área</option>
-            </select>
-            <select id="monFilterContrato" class="select-app" onchange="monApplySearch()">
-                <option value="ALL">Contrato</option>
-            </select>
-        </div>
-
-        <div class="mon-search-wrap relative">
-            <input id="monSearchInput" type="text" placeholder="Buscar en monitor..." class="w-full search-input rounded-2xl py-4 pl-12 pr-4 text-sm text-white outline-none" oninput="monApplySearch()">
-            <span class="material-icons-round absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-            <div id="monSearchCount" class="mt-2 text-[10px] text-slate-500 font-mono"></div>
-        </div>
-
-        <div class="mon-section-title">🏆 Recientes Hoy</div>
-        <div id="monTop6" class="contenedor-socios mosaico mb-10"></div>
-
-        <div class="mon-section-title">📊 Visión General</div>
-        <div id="monGeneralGrid" class="contenedor-socios mosaico"></div>
-        
-        <div id="monAreasSections" class="hidden"></div>
-    </div>
-</main>
-
-<nav class="nav-dock">
-    <button onclick="switchSection('controles'); scrollTo({top:0,behavior:'smooth'})" id="nav-home" class="nav-item active">
-        <span class="material-icons-round text-xl">home</span>
-        <span>Inicio</span>
-    </button>
-    <div class="w-px h-6 bg-white/10"></div>
-    <button onclick="switchSection('monitor')" id="nav-monitor" class="nav-item">
-        <span class="material-icons-round text-xl">monitor_heart</span>
-        <span>Monitor</span>
-    </button>
-</nav>
-
-<!-- MODALES (IDs PROTEGIDOS) -->
-<div id="userDetailsModal" class="modal-sheet">
-    <div class="modal-backdrop" onclick="document.getElementById('userDetailsModal').classList.remove('open')"></div>
-    <div class="modal-content no-scrollbar">
-        <div class="sticky top-0 bg-[#0f172a]/95 backdrop-blur-xl p-6 border-b border-white/5 flex justify-between items-start z-50">
-            <div>
-                <h3 id="modal-header-display" class="text-2xl font-black italic text-white tracking-tight">--</h3>
-                <span class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 mt-2 block w-max">ID: <span id="modal-id" class="text-indigo-400">--</span></span>
-            </div>
-            <div class="flex gap-2">
-                <button id="toggleEditBtn" class="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center border border-white/5"><i class="fas fa-pen text-xs"></i></button>
-                <button onclick="document.getElementById('userDetailsModal').classList.remove('open')" class="w-10 h-10 rounded-xl bg-slate-800 text-rose-400 flex items-center justify-center border border-white/5"><i class="fas fa-times text-sm"></i></button>
-            </div>
-        </div>
-        <div class="p-6 space-y-8">
-            <button id="modal-status-toggle" class="w-full py-4 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg"></button>
-
-            <!-- PPN PUNTOS -->
-            <div class="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-[2rem] p-6 text-white shadow-xl relative overflow-hidden">
-                <div class="flex flex-col items-center justify-center">
-                    <p class="text-[9px] font-black uppercase tracking-widest text-indigo-200 mb-1">Saldo de Puntos</p>
-                    <span id="modal-puntos-display" class="text-6xl font-black tracking-tighter">0</span>
-                </div>
-                <div class="grid grid-cols-4 gap-3 mt-6">
-                    <button class="point-btn aspect-square rounded-2xl bg-black/20 font-bold text-xs" data-val="-10">-10</button>
-                    <button class="point-btn aspect-square rounded-2xl bg-black/20 font-bold text-xs" data-val="-1">-1</button>
-                    <button class="point-btn aspect-square rounded-2xl bg-white/20 font-bold text-xs" data-val="1">+1</button>
-                    <button class="point-btn aspect-square rounded-2xl bg-white text-indigo-900 font-black text-sm" data-val="10">+10</button>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4">
-                <div class="card-universal p-4 flex-col text-center" id="openSaldoModalBtn">
-                    <p class="mini-label">Saldo Anterior</p>
-                    <p id="modal-saldo-anterior" class="text-xl font-mono font-bold text-white">$0</p>
-                </div>
-                <div class="card-universal p-4 flex-col text-center border-rose-500/20" id="openAbsenceModalBtn">
-                    <p class="mini-label text-rose-400/80">Ausencias</p>
-                    <p id="modal-dias-ausencia" class="text-xl font-mono font-bold text-rose-100">0 d</p>
-                </div>
-            </div>
-
-            <div class="space-y-5 bg-slate-800/30 p-5 rounded-2xl border border-white/5">
-                <div class="grid grid-cols-2 gap-4">
-                    <div><label class="label-style">Nombre</label><input type="text" id="modal-nombre" class="editable-input" disabled></div>
-                    <div><label class="label-style">Apellido</label><input type="text" id="modal-apellido" class="editable-input" disabled></div>
-                </div>
-                <div><label class="label-style">Teléfono</label><input type="text" id="modal-telefono" class="editable-input font-mono" disabled></div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div><label class="label-style">Sección</label><select id="modal-seccion" class="editable-input" disabled><option value="General">General</option><option value="Mesas">Mesas</option><option value="Máquinas">Máquinas</option><option value="Bóveda">Bóveda</option><option value="TGM">TGM</option></select></div>
-                    <div><label class="label-style">Contrato</label><input type="text" id="modal-contrato" class="editable-input" disabled></div>
-                </div>
-            </div>
-
-            <button id="saveChangesBtn" class="hidden w-full py-4 bg-emerald-500 text-white rounded-xl font-black uppercase text-xs tracking-widest shadow-lg">Guardar Cambios</button>
-
-            <div class="pt-4">
-                <h4 class="text-xs font-black text-slate-500 uppercase tracking-widest mb-4">Historial de Acceso</h4>
-                <div class="flex justify-between items-end mb-2 px-1">
-                    <span id="modal-total-visitas-badge" class="px-2 py-1 bg-indigo-500/10 border border-indigo-500/20 rounded-md text-indigo-300 font-bold text-[10px] font-mono">Total: 0</span>
-                </div>
-                <ul id="modal-historial-lista" class="space-y-1 text-[11px] font-mono"></ul>
-            </div>
-
-            <div class="pt-6">
-                <button id="deleteUserBtn" class="w-full py-4 text-rose-500/50 font-bold text-[10px] uppercase border border-dashed border-rose-500/20 rounded-xl">Eliminar permanentemente</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="mon-modal-overlay" id="monModalOverlay" onclick="monCloseModal(event)">
-    <div class="mon-modal-box">
-        <div class="mon-modal-header p-6 flex justify-between border-b border-white/5">
-            <div class="flex items-center gap-4">
-                <div class="mon-avatar bg-indigo-600/20 text-indigo-400" id="monModalAvatar">?</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto mt-14 pt-8 border-t border-white/20 text-left sm:text-center">
                 <div>
-                    <div class="mon-modal-title text-white font-bold" id="monModalName">--</div>
-                    <div class="mon-modal-sub text-[10px] text-slate-500" id="monModalSub">--</div>
+                    <p class="text-2xl font-serif font-bold text-madera-200" id="hero-rating">—</p>
+                    <p class="text-xs text-stone-300" id="hero-rating-label">Valoración Huéspedes</p>
+                </div>
+                <div>
+                    <p class="text-2xl font-serif font-bold text-madera-200">15:00 - 22:00</p>
+                    <p class="text-xs text-stone-300">Check-in Flexible</p>
+                </div>
+                <div>
+                    <p class="text-2xl font-serif font-bold text-madera-200">Tinaja Privada</p>
+                    <p class="text-xs text-stone-300">Agua caliente lista</p>
+                </div>
+                <div>
+                    <p class="text-2xl font-serif font-bold text-madera-200">Starlink</p>
+                    <p class="text-xs text-stone-300">Wi-Fi Alta Velocidad</p>
                 </div>
             </div>
-            <button onclick="document.getElementById('monModalOverlay').classList.remove('open')" class="text-slate-500">✕</button>
         </div>
-        <div class="mon-modal-body p-6 overflow-y-auto">
-            <div id="monModalLoading" class="text-center py-10 text-slate-500 font-mono">Cargando...</div>
-            <div id="monModalContent" class="hidden space-y-6">
-                <div class="mon-modal-stats-grid grid grid-cols-3 gap-2" id="monModalStatsGrid"></div>
-                <div id="monModalHistorial" class="space-y-2"></div>
+    </section>
+
+    <!-- ==================== CABAÑAS ==================== -->
+    <section id="cabanas" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Alojamiento Austral</span>
+                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Nuestras Cabañas</h2>
+                <p class="text-stone-600 mt-2 max-w-2xl">Haz clic en las fotografías para ampliar la galería o selecciona una cabaña para solicitar tu reserva.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-medium text-bosque-800 bg-bosque-50 px-4 py-2.5 rounded-xl border border-bosque-200">
+                <i class="fa-solid fa-fire text-madera-600"></i>
+                <span>Todas incluyen leña seca, estacionamiento privado y ropa de cama premium</span>
+            </div>
+        </div>
+        <div id="cabins-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="skeleton h-96 rounded-3xl"></div>
+            <div class="skeleton h-96 rounded-3xl hidden lg:block"></div>
+            <div class="skeleton h-96 rounded-3xl hidden lg:block"></div>
+        </div>
+    </section>
+
+    <!-- ==================== FORMULARIO DE RESERVA ==================== -->
+    <section id="agendar" class="py-20 bg-bosque-950 text-white relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-96 h-96 bg-bosque-800/30 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
+        <div class="absolute bottom-0 left-0 w-96 h-96 bg-madera-800/20 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2 pointer-events-none"></div>
+
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div class="text-center max-w-2xl mx-auto mb-12">
+                <span class="text-xs font-bold uppercase tracking-widest text-madera-300">Reserva & Coordinación</span>
+                <h2 class="font-serif text-3xl sm:text-4xl font-bold mt-1">Solicita tu Reserva</h2>
+                <p class="text-stone-300 mt-3 text-sm sm:text-base">
+                    Indícanos tus fechas y la hora estimada de llegada. Apartamos la cabaña y terminamos de coordinar contigo por WhatsApp.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                <form id="booking-form" class="lg:col-span-7 bg-white text-stone-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6" novalidate>
+                    <div>
+                        <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
+                            <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">1</span>
+                            <span>Selecciona Cabaña y Estadía</span>
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="cabin-select" class="etiqueta">Cabaña a arrendar *</label>
+                                <select id="cabin-select" required class="campo font-medium"></select>
+                            </div>
+                            <div>
+                                <label for="checkin-date" class="etiqueta">Fecha de Llegada (Check-in) *</label>
+                                <input type="date" id="checkin-date" required class="campo font-medium">
+                            </div>
+                            <div>
+                                <label for="checkout-date" class="etiqueta">Fecha de Salida (Check-out) *</label>
+                                <input type="date" id="checkout-date" required class="campo font-medium">
+                            </div>
+                        </div>
+                        <div id="blocked-dates-notice" class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                            <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
+                            <div id="blocked-dates-text">Cargando disponibilidad...</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
+                            <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">2</span>
+                            <span>Horario Estimado de Llegada y Huéspedes</span>
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="sm:col-span-3">
+                                <label for="arrival-time" class="etiqueta">Hora estimada de llegada al predio *</label>
+                                <select id="arrival-time" required class="campo font-medium">
+                                    <option value="15:00 - 16:00 hrs (Check-in puntual)">15:00 - 16:00 hrs (Check-in puntual)</option>
+                                    <option value="16:00 - 17:30 hrs (Tarde)" selected>16:00 - 17:30 hrs (Tarde)</option>
+                                    <option value="17:30 - 19:00 hrs (Atardecer)">17:30 - 19:00 hrs (Atardecer)</option>
+                                    <option value="19:00 - 21:00 hrs (Noche)">19:00 - 21:00 hrs (Noche)</option>
+                                    <option value="Después de las 21:00 hrs (Autocheck-in)">Después de las 21:00 hrs (Autocheck-in con caja de llaves)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="adults-count" class="etiqueta">Adultos *</label>
+                                <select id="adults-count" class="campo font-medium"></select>
+                            </div>
+                            <div>
+                                <label for="children-count" class="etiqueta">Niños (0-12 años)</label>
+                                <select id="children-count" class="campo font-medium"></select>
+                            </div>
+                            <div class="flex items-end">
+                                <label class="flex items-center gap-2.5 p-3 w-full rounded-xl border border-stone-200 bg-bosque-50/60 cursor-pointer hover:bg-bosque-50 transition">
+                                    <input type="checkbox" id="hottub-ready" checked class="w-4 h-4 accent-bosque-700 rounded">
+                                    <span class="text-xs font-semibold text-bosque-900 leading-tight">Tinaja caliente lista al llegar</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-base font-bold text-bosque-900 flex items-center gap-2 mb-4 pb-2 border-b border-stone-100">
+                            <span class="w-6 h-6 rounded-full bg-bosque-800 text-white text-xs flex items-center justify-center">3</span>
+                            <span>Tus Datos de Contacto</span>
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="guest-name" class="etiqueta">Nombre y Apellido *</label>
+                                <input type="text" id="guest-name" required maxlength="100" placeholder="Ej. Camila Muñoz Rojas" class="campo">
+                            </div>
+                            <div>
+                                <label for="guest-phone" class="etiqueta">Teléfono / WhatsApp *</label>
+                                <input type="tel" id="guest-phone" required maxlength="25" placeholder="+56 9 8765 4321" class="campo">
+                            </div>
+                            <div>
+                                <label for="guest-email" class="etiqueta">Correo Electrónico *</label>
+                                <input type="email" id="guest-email" required maxlength="150" placeholder="camila@ejemplo.cl" class="campo">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="guest-notes" class="etiqueta">Notas especiales para tu llegada (Opcional)</label>
+                                <textarea id="guest-notes" rows="2" maxlength="1000" placeholder="Ej. Viajamos desde Santiago en vuelo de las 14:30, necesitamos cuna..." class="campo"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Aceptación de política y contrato -->
+                    <label class="flex items-start gap-3 p-4 rounded-2xl border border-stone-200 bg-stone-50 cursor-pointer">
+                        <input type="checkbox" id="accept-terms" class="mt-0.5 w-4 h-4 accent-bosque-700 shrink-0">
+                        <span class="text-xs text-stone-700 leading-relaxed">
+                            He leído y acepto la <button type="button" onclick="abrirLegal('politica')" class="font-semibold text-bosque-800 underline">Política de uso</button>
+                            y el <button type="button" onclick="abrirLegal('contrato')" class="font-semibold text-bosque-800 underline">Contrato de reserva</button>.
+                            Entiendo que la reserva queda <strong>pendiente</strong> hasta que el anfitrión la confirme por WhatsApp.
+                        </span>
+                    </label>
+
+                    <div id="form-error" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                        <i class="fa-solid fa-triangle-exclamation text-red-600"></i>
+                        <span id="form-error-text"></span>
+                    </div>
+
+                    <button type="submit" id="booking-submit" class="w-full py-4 px-6 rounded-2xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-bosque-900/20 transition flex items-center justify-center gap-2.5">
+                        <i class="fa-regular fa-calendar-check text-lg"></i>
+                        <span>Enviar Solicitud de Reserva</span>
+                    </button>
+                </form>
+
+                <!-- Resumen -->
+                <div class="lg:col-span-5 bg-bosque-900/90 backdrop-blur-md border border-bosque-700/70 rounded-3xl p-6 sm:p-8 shadow-xl lg:sticky lg:top-24">
+                    <div class="flex items-center justify-between pb-4 border-b border-bosque-800">
+                        <span class="text-xs font-bold uppercase tracking-wider text-madera-300">Resumen de Estadía</span>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Coordinación por WhatsApp</span>
+                    </div>
+                    <div class="flex items-center gap-4 my-5">
+                        <img id="summary-cabin-img" src="" alt="Vista previa cabaña" class="w-20 h-20 rounded-2xl object-cover border border-bosque-700 bg-bosque-800">
+                        <div>
+                            <h4 id="summary-cabin-name" class="font-serif font-bold text-lg text-white">—</h4>
+                            <p id="summary-cabin-cap" class="text-xs text-stone-300 mt-0.5"></p>
+                            <p id="summary-cabin-rate" class="text-sm font-semibold text-madera-300 mt-1"></p>
+                        </div>
+                    </div>
+                    <div class="bg-bosque-950/60 rounded-2xl p-4 space-y-2.5 text-sm border border-bosque-800/80 mb-6">
+                        <div class="flex justify-between"><span class="text-stone-400">Check-in:</span><span id="summary-checkin" class="font-semibold text-white">--/--/----</span></div>
+                        <div class="flex justify-between"><span class="text-stone-400">Check-out:</span><span id="summary-checkout" class="font-semibold text-white">--/--/----</span></div>
+                        <div class="flex justify-between"><span class="text-stone-400">Hora llegada:</span><span id="summary-time" class="font-semibold text-madera-200 text-right"></span></div>
+                        <div class="flex justify-between"><span class="text-stone-400">Huéspedes:</span><span id="summary-guests" class="font-semibold text-white"></span></div>
+                    </div>
+                    <div class="space-y-3 text-sm border-t border-bosque-800 pt-4">
+                        <div class="flex justify-between text-stone-300"><span id="summary-nights-label"></span><span id="summary-subtotal" class="font-medium text-white"></span></div>
+                        <div class="flex justify-between text-stone-300"><span>Aseo final y preparación leña</span><span id="summary-cleaning" class="font-medium text-white"></span></div>
+                        <div class="flex justify-between text-stone-300"><span>Primer encendido tinaja caliente</span><span class="font-medium text-emerald-400">Incluido</span></div>
+                        <div class="flex justify-between items-baseline pt-4 border-t border-bosque-700">
+                            <div>
+                                <span class="text-base font-bold text-white block">Total Estimado</span>
+                                <span class="text-xs text-stone-400">Se confirma por WhatsApp</span>
+                            </div>
+                            <span id="summary-total" class="text-2xl font-serif font-bold text-madera-300"></span>
+                        </div>
+                    </div>
+                    <div class="mt-6 flex items-center gap-3 text-xs text-stone-300 bg-bosque-800/50 p-3.5 rounded-xl">
+                        <i class="fa-solid fa-shield-heart text-madera-400 text-base"></i>
+                        <span>Sin cobros en línea. Tu solicitud aparta las fechas y el anfitrión te confirma por WhatsApp.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== UBICACIÓN ==================== -->
+    <section id="ubicacion" class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-2xl mx-auto mb-14">
+            <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Ubicación & Acceso</span>
+            <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Cómo llegar al Refugio</h2>
+            <p class="text-stone-600 mt-2">A solo 15 minutos del centro de Puerto Varas por ruta costera asfaltada bordeando el Lago Llanquihue.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            <div class="lg:col-span-5 flex flex-col justify-between bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-sm">
+                <div class="space-y-6">
+                    <div>
+                        <h3 class="font-serif text-xl font-bold text-bosque-950 mb-2">Dirección Exacta</h3>
+                        <p class="text-sm text-stone-700 font-medium flex items-start gap-2.5">
+                            <i class="fa-solid fa-map-pin text-madera-600 mt-1"></i>
+                            <span id="direccion-texto"></span>
+                        </p>
+                    </div>
+                    <div id="gps-box" class="p-4 rounded-2xl bg-bosque-50 border border-bosque-200 flex items-center justify-between gap-3">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-bosque-700 block">Coordenadas GPS (Waze / Maps)</span>
+                            <code id="gps-coords" class="text-sm font-bold text-bosque-950"></code>
+                        </div>
+                        <button type="button" onclick="copiarTexto(document.getElementById('gps-coords').textContent, 'Coordenadas copiadas')" class="px-3.5 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                            <i class="fa-regular fa-copy"></i><span>Copiar</span>
+                        </button>
+                    </div>
+                    <div class="space-y-4 pt-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Guía de Ruta Paso a Paso</h4>
+                        <div class="flex gap-3.5">
+                            <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
+                            <div>
+                                <p class="text-sm font-bold text-stone-800">Salida desde Puerto Varas</p>
+                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Toma la costanera hacia el este por Ruta 225 en dirección a Ensenada / Volcán Osorno durante 13,5 km totalmente pavimentados.</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3.5">
+                            <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
+                            <div>
+                                <p class="text-sm font-bold text-stone-800">Desvío Puente Río Pescado</p>
+                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">500 metros pasado el puente Río Pescado, gira a mano derecha en el camino interior "Sendero Los Coihues" (letrero de madera visible).</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-3.5">
+                            <div class="w-7 h-7 rounded-full bg-madera-100 text-madera-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
+                            <div>
+                                <p class="text-sm font-bold text-stone-800">Acceso y Portón</p>
+                                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Avanza 350 metros por camino de ripio compacto. El portón se abre con la clave que te enviamos por WhatsApp al confirmar tu reserva.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-8 pt-5 border-t border-stone-100 flex flex-wrap gap-3">
+                    <a id="mapa-externo" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold transition">
+                        <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Abrir en Google Maps
+                    </a>
+                    <a id="ubicacion-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                        <i class="fa-brands fa-whatsapp mr-1"></i> Pedir ubicación por WhatsApp
+                    </a>
+                </div>
+            </div>
+            <div class="lg:col-span-7 rounded-3xl overflow-hidden border border-stone-200 shadow-sm min-h-[380px] relative bg-stone-100">
+                <iframe id="mapa-iframe" title="Mapa de ubicación" class="w-full h-full min-h-[420px] border-0" loading="lazy"></iframe>
+                <div class="absolute bottom-4 left-4 right-4 sm:right-auto bg-white/95 backdrop-blur-md px-4 py-3 rounded-2xl shadow-lg border border-stone-200 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-bosque-800 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-house-chimney"></i></div>
+                    <div>
+                        <p class="js-nombre-sitio text-xs font-bold text-bosque-950">Refugio del Llanquihue</p>
+                        <p class="text-[11px] text-stone-500">Ruta 225 Km 14 • Puerto Varas, Chile</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== RESEÑAS ==================== -->
+    <section id="resenas" class="py-20 bg-madera-50/70 border-t border-madera-200/60">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-madera-600">Experiencias Reales</span>
+                    <h2 class="font-serif text-3xl sm:text-4xl font-bold text-bosque-950 mt-1">Comentarios de Nuestros Huéspedes</h2>
+                </div>
+                <div id="rating-box" class="hidden items-center gap-4 bg-white px-5 py-3.5 rounded-2xl border border-madera-200 shadow-sm">
+                    <div class="text-3xl font-serif font-bold text-bosque-950" id="avg-rating-display">—</div>
+                    <div>
+                        <div class="flex text-amber-400 text-sm" id="avg-rating-stars"></div>
+                        <p class="text-xs text-stone-500 mt-0.5"><span id="reviews-count-display">0</span> comentarios publicados</p>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                <div id="reviews-list" class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+                <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
+                    <h3 class="font-serif text-xl font-bold text-bosque-950 mb-1">¿Ya nos visitaste?</h3>
+                    <p class="text-xs text-stone-500 mb-5">Comparte tu experiencia. Se publica después de que el anfitrión la revise.</p>
+                    <form id="review-form" class="space-y-4">
+                        <div>
+                            <label class="etiqueta">Calificación *</label>
+                            <div id="star-selector" class="flex items-center gap-1.5 text-2xl text-amber-400 cursor-pointer">
+                                <button type="button" data-star="1" class="star-btn hover:scale-110 transition" aria-label="1 estrella"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" data-star="2" class="star-btn hover:scale-110 transition" aria-label="2 estrellas"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" data-star="3" class="star-btn hover:scale-110 transition" aria-label="3 estrellas"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" data-star="4" class="star-btn hover:scale-110 transition" aria-label="4 estrellas"><i class="fa-solid fa-star"></i></button>
+                                <button type="button" data-star="5" class="star-btn hover:scale-110 transition" aria-label="5 estrellas"><i class="fa-solid fa-star"></i></button>
+                            </div>
+                            <input type="hidden" id="review-rating" value="5">
+                        </div>
+                        <div>
+                            <label for="review-name" class="etiqueta">Tu Nombre *</label>
+                            <input type="text" id="review-name" required minlength="2" maxlength="80" placeholder="Ej. Felipe Valdés" class="campo">
+                        </div>
+                        <div>
+                            <label for="review-cabin" class="etiqueta">Cabaña visitada</label>
+                            <select id="review-cabin" class="campo"></select>
+                        </div>
+                        <div>
+                            <label for="review-comment" class="etiqueta">Tu Comentario *</label>
+                            <textarea id="review-comment" rows="3" required minlength="5" maxlength="1500" placeholder="Cuéntanos qué tal estuvo la tinaja, la llegada y el entorno..." class="campo"></textarea>
+                        </div>
+                        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-madera-600 hover:bg-madera-700 text-white text-sm font-semibold transition shadow-sm">Enviar Comentario</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== FOOTER ==================== -->
+    <footer class="bg-bosque-950 text-stone-400 py-12 border-t border-bosque-900">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-bosque-800 text-madera-200 flex items-center justify-center"><i class="fa-solid fa-mountain-sun"></i></div>
+                    <div>
+                        <span class="js-nombre-sitio font-serif font-bold text-white block">Refugio del Llanquihue</span>
+                        <span class="text-xs text-stone-400">Puerto Varas, Región de Los Lagos, Chile</span>
+                    </div>
+                </div>
+                <div id="footer-links" class="flex flex-wrap justify-center gap-2"></div>
+            </div>
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4 pt-6 border-t border-bosque-900 text-xs">
+                <p id="footer-contacto" class="text-center md:text-left"></p>
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button type="button" onclick="abrirLegal('politica')" class="hover:text-white transition">Política de uso</button>
+                    <button type="button" onclick="abrirLegal('contrato')" class="hover:text-white transition">Contrato de reserva</button>
+                    <a href="admin.html" class="hover:text-white transition" rel="nofollow">Administración</a>
+                </div>
+            </div>
+            <p class="text-xs text-center text-stone-500">© <span id="anio"></span> <span class="js-nombre-sitio">Refugio del Llanquihue</span>. Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <!-- ==================== MODAL CONFIRMACIÓN ==================== -->
+    <div id="confirmation-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative fade-in my-8">
+            <button type="button" onclick="cerrarModal('confirmation-modal')" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition" aria-label="Cerrar">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="text-center mb-6">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-3 text-2xl"><i class="fa-regular fa-hourglass-half"></i></div>
+                <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Solicitud recibida — pendiente de confirmación</span>
+                <h3 class="font-serif text-2xl font-bold text-bosque-950 mt-1">¡Último paso: avísanos por WhatsApp!</h3>
+                <p class="text-xs text-stone-500 mt-1">Código de reserva: <strong id="modal-booking-code" class="text-bosque-900 font-mono text-sm"></strong></p>
+            </div>
+            <div id="modal-summary-box" class="bg-stone-50 rounded-2xl p-4 border border-stone-200 space-y-2 text-xs sm:text-sm text-stone-700 mb-6"></div>
+            <div class="space-y-3">
+                <a id="modal-whatsapp-btn" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
+                    <i class="fa-brands fa-whatsapp text-lg"></i><span>Enviar Solicitud por WhatsApp al Anfitrión</span>
+                </a>
+                <a id="modal-email-btn" href="#" class="hidden w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm items-center justify-center gap-2 transition">
+                    <i class="fa-regular fa-envelope"></i><span>Enviar por correo</span>
+                </a>
+                <button type="button" onclick="copiarTexto(ultimoResumen, 'Resumen copiado al portapapeles')" class="w-full py-3 px-5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                    <i class="fa-regular fa-copy"></i><span>Copiar Resumen de Reserva</span>
+                </button>
             </div>
         </div>
     </div>
-</div>
 
-<!-- PPN MODALES -->
-<div id="saldoModal" class="hidden fixed inset-0 z-[1200] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm">
-    <div class="glass-panel w-full max-w-sm p-8 space-y-6 text-center">
-        <h3 class="text-xs font-black uppercase text-slate-400">Ajustar Saldo Anterior</h3>
-        <input type="number" id="saldoInput" class="w-full bg-transparent border-none text-5xl font-mono font-black text-center text-white outline-none" placeholder="0">
-        <div class="grid grid-cols-2 gap-3 pt-4">
-            <button id="cancelSaldoBtn" class="py-3 bg-slate-800 text-slate-400 rounded-xl font-bold uppercase text-[10px]">Cancelar</button>
-            <button id="saveSaldoBtn" class="py-3 bg-emerald-500 text-white rounded-xl font-black uppercase text-[10px]">Guardar</button>
-        </div>
-    </div>
-</div>
-
-<div id="absenceModal" class="hidden fixed inset-0 z-[1200] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
-    <div class="glass-panel w-full sm:max-w-sm sm:rounded-[2rem] rounded-b-none rounded-t-[2rem] p-6 pb-12 space-y-6">
-        <div class="flex justify-between items-center text-white p-4">
-            <button id="prevMonthBtn"><i class="fas fa-chevron-left"></i></button>
-            <h4 id="monthYear" class="font-black text-sm uppercase"></h4>
-            <button id="nextMonthBtn"><i class="fas fa-chevron-right"></i></button>
-        </div>
-        <div id="calendar-container" class="grid grid-cols-7 gap-1 text-center p-4"></div>
-        <div class="flex flex-col gap-3 p-4">
-            <button id="saveAbsenceBtn" class="w-full py-4 bg-rose-500 text-white rounded-xl font-black uppercase text-xs">Actualizar Faltas</button>
-            <button id="cancelAbsenceBtn" class="w-full py-3 text-slate-500 font-bold text-[10px]">Cerrar</button>
-        </div>
-    </div>
-</div>
-
-<script>
-/* ─── LÓGICA DE INTERFAZ (INTEGRIDAD TOTAL) ─── */
-let homeViewMode = 'fila'; 
-window.fullUserList = [];
-
-function setHomeView(mode) {
-    homeViewMode = mode;
-    const liveCont = document.getElementById('live-monitor-grid');
-    const dbCont = document.getElementById('users-table-body');
-    if(liveCont) { liveCont.classList.toggle('mosaico', mode === 'mosaico'); liveCont.classList.toggle('fila', mode === 'fila'); }
-    if(dbCont) { dbCont.classList.toggle('mosaico', mode === 'mosaico'); dbCont.classList.toggle('fila', mode === 'fila'); }
-    document.getElementById('btnViewList').classList.toggle('active-btn', mode === 'fila');
-    document.getElementById('btnViewGrid').classList.toggle('active-btn', mode === 'mosaico');
-    if(window.fullUserList.length > 0) renderAllUI(window.fullUserList);
-}
-
-function switchSection(name) {
-    document.querySelectorAll('.app-section').forEach(s => s.classList.remove('active'));
-    const target = document.getElementById('seccion-' + name);
-    if (target) target.classList.add('active');
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-    const navBtn = (name === 'monitor') ? document.getElementById('nav-monitor') : document.getElementById('nav-home');
-    if (navBtn) navBtn.classList.add('active');
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzCs74u0wnowFhgAbYM_EL11eEyOH4GivGzwg1v0ovMLW6QvwqOuL9HRhxmAwL9m8X6/exec';
-    let state = { users: [], previousActiveIds: null, isFetching: false, currentUser: null, isEditing: false, calendarDate: new Date() };
-
-    const ui = {
-        toastContainer: document.getElementById('toast-container'),
-        liveGrid: document.getElementById('live-monitor-grid'),
-        tableBody: document.getElementById('users-table-body'),
-        searchInput: document.getElementById('searchInput'),
-        counters: { total: document.getElementById('total-users'), active: document.getElementById('active-users'), inactive: document.getElementById('inactive-users') },
-        modal: { el: document.getElementById('userDetailsModal'), header: document.getElementById('modal-header-display'), id: document.getElementById('modal-id'), statusBtn: document.getElementById('modal-status-toggle'), nombre: document.getElementById('modal-nombre'), apellido: document.getElementById('modal-apellido'), phone: document.getElementById('modal-telefono'), section: document.getElementById('modal-seccion'), contract: document.getElementById('modal-contrato'), puntos: document.getElementById('modal-puntos-display'), saldo: document.getElementById('modal-saldo-anterior'), ausencias: document.getElementById('modal-dias-ausencia'), history: document.getElementById('modal-historial-lista'), editBtn: document.getElementById('toggleEditBtn'), saveBtn: document.getElementById('saveChangesBtn'), badge: document.getElementById('modal-total-visitas-badge') },
-        absenceModal: { el: document.getElementById('absenceModal'), calendarContainer: document.getElementById('calendar-container'), monthYear: document.getElementById('monthYear'), prevBtn: document.getElementById('prevMonthBtn'), nextBtn: document.getElementById('nextMonthBtn'), saveBtn: document.getElementById('saveAbsenceBtn') }
-    };
-
-    const safe = str => str ? String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#039;'}[m])) : '';
-    const parseDate = d => { const i = new Date(d); return isNaN(i.getTime()) ? null : i; };
-    const normalizarFecha = f => { if (!f) return null; if (typeof f === 'string') return f.split('T')[0]; const d = new Date(f); if (isNaN(d.getTime())) return f; return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-
-    const showToast = (user, type) => {
-        if (!user || !ui.toastContainer) return;
-        const t = document.createElement('div');
-        const isConnect = type === 'connect';
-        t.className = `toast border-l-4 ${isConnect ? 'border-emerald-500' : 'border-amber-500'}`;
-        t.innerHTML = `<div class="w-8 h-8 rounded-full flex items-center justify-center ${isConnect ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}"><span class="material-icons-round text-lg">${isConnect ? 'login' : 'logout'}</span></div><div class="flex-1"><p class="text-[9px] font-black uppercase opacity-60 tracking-wider">Actividad</p><p class="text-xs font-bold text-white">${safe(user.Nombre)} ${isConnect ? 'ha ingresado' : 'ha salido'}</p></div>`;
-        ui.toastContainer.appendChild(t); setTimeout(() => { t.classList.add('hide'); setTimeout(() => t.remove(), 500); }, 4500);
-    };
-
-    const fetchData = async () => {
-        if (state.isFetching) return;
-        state.isFetching = true;
-        try {
-            const response = await fetch(SCRIPT_URL + '?action=read&v=' + Date.now(), { redirect: 'follow' });
-            const data = await response.json();
-            state.users = data.filter(u => u["ID de Usuario"]).sort((a,b) => parseDate(b.Timestamp) - parseDate(a.Timestamp));
-            window.fullUserList = state.users; 
-
-            // Filtros Dinámicos
-            const areas = new Set(); const contracts = new Set();
-            state.users.forEach(u => { if(u.Sección) areas.add(u.Sección); if(u['Tipo de Contrato']) contracts.add(u['Tipo de Contrato']); });
-            const hA = document.getElementById('homeFilterArea'); const hS = document.getElementById('homeFilterSection');
-            if(hA && hS) {
-                const curA = hA.value; const curS = hS.value;
-                hA.innerHTML = '<option value="ALL">Área</option>'; Array.from(areas).sort().forEach(a => hA.add(new Option(a, a))); hA.value = Array.from(areas).includes(curA) ? curA : 'ALL';
-                hS.innerHTML = '<option value="ALL">Contrato</option>'; Array.from(contracts).sort().forEach(s => hS.add(new Option(s, s))); hS.value = Array.from(contracts).includes(curS) ? curS : 'ALL';
-            }
-
-            const currentActiveIds = state.users.filter(u => u.Estado === 'Activo').map(u => u['ID de Usuario']);
-            if (state.previousActiveIds !== null) {
-                currentActiveIds.forEach(id => { if (!state.previousActiveIds.includes(id)) showToast(state.users.find(x => x['ID de Usuario'] === id), 'connect'); });
-                state.previousActiveIds.forEach(id => { if (!currentActiveIds.includes(id)) showToast(state.users.find(x => x['ID de Usuario'] === id) || {Nombre:'ID: '+id}, 'disconnect'); });
-            }
-            state.previousActiveIds = currentActiveIds;
-            renderAllUI(state.users);
-            if (ui.modal.el && ui.modal.el.classList.contains('open') && state.currentUser && !state.isEditing) {
-                const u = state.users.find(x => x['ID de Usuario'] === state.currentUser['ID de Usuario']);
-                if (u) refreshModalHistory(u);
-            }
-        } catch(e) { console.error("Error:", e); } finally { state.isFetching = false; }
-    };
-
-    function buildCardGeneric(u, isLiveSection = false) {
-        const isOnline = u.Estado === 'Activo';
-        const blocked = u.Estado === 'Inactivo';
-        const timeStr = parseDate(u.Timestamp) ? new Date(u.Timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '--:--';
-        return `
-        <div class="card-universal ${isOnline ? 'is-online' : 'is-offline'} ${blocked ? 'is-blocked' : ''}" onclick="openModalById('${u['ID de Usuario']}')">
-            ${isLiveSection ? `<button class="btn-kick absolute top-2 right-2 text-slate-500 hover:text-rose-500 z-20" data-id="${u['ID de Usuario']}"><span class="material-icons-round text-xs">close</span></button>` : ''}
-            <div class="mon-avatar bg-indigo-600/20 text-indigo-400 border border-indigo-500/20">${(u.Nombre||'?')[0]}${(u.Apellido||'?')[0]}</div>
-            <div class="flex-1 min-w-0">
-                <div class="status-pill inline-flex"><span class="status-dot"></span> ${isOnline ? 'En sala' : 'Fuera'}</div>
-                <div class="card-name">${safe(u.Nombre)} ${safe(u.Apellido)}</div>
-                <div class="card-area">${safe(u.Sección)}</div>
-                <div class="mon-footer-mini"><span class="mini-label">ID: ${u['ID de Usuario']}</span><span class="mini-value">${timeStr}</span></div>
+    <!-- ==================== MODAL TEXTOS LEGALES ==================== -->
+    <div id="legal-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] shadow-2xl relative fade-in flex flex-col">
+            <div class="flex items-center justify-between p-6 border-b border-stone-200">
+                <div class="flex gap-2">
+                    <button type="button" data-legal="politica" onclick="abrirLegal('politica')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Política de uso</button>
+                    <button type="button" data-legal="contrato" onclick="abrirLegal('contrato')" class="legal-tab px-3 py-1.5 rounded-lg text-xs font-bold">Contrato de reserva</button>
+                </div>
+                <button type="button" onclick="cerrarModal('legal-modal')" class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
             </div>
-        </div>`;
-    }
+            <div id="legal-body" class="p-6 overflow-y-auto space-y-2"></div>
+            <div class="p-4 border-t border-stone-200 flex items-center justify-between gap-3">
+                <span id="legal-version" class="text-[11px] text-stone-400"></span>
+                <button type="button" onclick="aceptarLegal()" class="px-4 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold">Leído, aceptar</button>
+            </div>
+        </div>
+    </div>
 
-    window.renderAllUI = (users) => {
-        if(ui.counters.total) ui.counters.total.textContent = users.length;
-        if(ui.counters.active) ui.counters.active.textContent = users.filter(u => u.Estado === 'Activo').length;
-        if(ui.counters.inactive) ui.counters.inactive.textContent = users.filter(u => u.Estado === 'Inactivo').length;
-        const activos = users.filter(u => u.Estado === 'Activo');
-        if(ui.liveGrid) ui.liveGrid.innerHTML = activos.length > 0 ? activos.map(u => buildCardGeneric(u, true)).join('') : '<div class="col-span-full py-10 text-center text-slate-700 text-xs italic">SALA VACÍA</div>';
-        document.querySelectorAll('.btn-kick').forEach(b => b.onclick = e => { e.stopPropagation(); kickUser(b); });
-        renderDBList();
-    };
+    <!-- ==================== LIGHTBOX ==================== -->
+    <div id="lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/90 backdrop-blur-md p-4">
+        <button type="button" onclick="cerrarModal('lightbox-modal')" class="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg transition" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" onclick="changeLightboxSlide(-1)" class="absolute left-3 sm:left-6 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg transition" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+        <div class="max-w-4xl w-full text-center">
+            <img id="lightbox-img" src="" alt="Foto ampliada" class="max-h-[75vh] mx-auto rounded-2xl shadow-2xl object-contain">
+            <div class="mt-4 text-white">
+                <h4 id="lightbox-title" class="font-serif text-lg font-bold"></h4>
+                <p id="lightbox-caption" class="text-xs text-stone-300 mt-1"></p>
+            </div>
+        </div>
+        <button type="button" onclick="changeLightboxSlide(1)" class="absolute right-3 sm:right-6 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg transition" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+    </div>
 
-    window.renderDBList = () => {
-        const search = ui.searchInput ? ui.searchInput.value.toLowerCase() : "";
-        const areaF = document.getElementById('homeFilterArea') ? document.getElementById('homeFilterArea').value : 'ALL';
-        const sectF = document.getElementById('homeFilterSection') ? document.getElementById('homeFilterSection').value : 'ALL';
-        const filtered = state.users.filter(u => {
-            const matchesSearch = (u.Nombre + u.Apellido + u['ID de Usuario']).toLowerCase().includes(search);
-            const matchesArea = areaF === 'ALL' || u.Sección === areaF;
-            const matchesSect = sectF === 'ALL' || u['Tipo de Contrato'] === sectF;
-            return matchesSearch && matchesArea && matchesSect;
-        });
-        if(ui.tableBody) ui.tableBody.innerHTML = filtered.map(u => buildCardGeneric(u, false)).join('');
-    };
-
-    const refreshModalHistory = (u) => {
-        if(!ui.modal.history) return;
-        const sortedHistory = [...(u.Historial || [])].map(h => parseDate(h)).filter(d => d !== null).sort((a, b) => b - a);
-        if(ui.modal.badge) ui.modal.badge.textContent = `Total: ${sortedHistory.length}`;
-        ui.modal.history.innerHTML = sortedHistory.slice(0, 15).map(d => `<li class="flex justify-between py-2 border-b border-white/5 last:border-0"><span class="text-slate-400">${d.toLocaleDateString('es-CL')}</span><span class="text-indigo-400 font-bold">${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span></li>`).join('');
-    };
-
-    window.openModalById = id => {
-        const u = state.users.find(x => x['ID de Usuario'] == id); if (!u) return;
-        state.currentUser = u; state.isEditing = false;
-        const m = ui.modal; m.header.textContent = `${u.Nombre} ${u.Apellido}`; m.id.textContent = u['ID de Usuario'];
-        m.nombre.value = u.Nombre || ''; m.apellido.value = u.Apellido || ''; m.phone.value = u.Teléfono || '';
-        m.section.value = u.Sección || 'General'; m.contract.value = u['Tipo de Contrato'] || '';
-        m.puntos.textContent = u.Puntos || 0; m.saldo.textContent = `$${(u.SaldoAnterior||0).toLocaleString('es-CL')}`;
-        m.ausencias.textContent = `${u.DiasAusencia?.length||0} d`;
-        const isBlocked = u.Estado === 'Inactivo';
-        m.statusBtn.className = isBlocked ? 'w-full py-4 rounded-xl font-black text-[10px] bg-slate-800 text-white border border-slate-700' : 'w-full py-4 rounded-xl font-black text-[10px] bg-rose-500/10 text-rose-500 border border-rose-500/20';
-        m.statusBtn.innerHTML = isBlocked ? 'DESBLOQUEAR' : 'BLOQUEAR';
-        m.statusBtn.onclick = async () => { m.statusBtn.innerHTML = 'PROCESANDO...'; await fetch(SCRIPT_URL, { method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({ action: 'updateStatus', id: u['ID de Usuario'], status: isBlocked ? 'Activo' : 'Inactivo' }) }); fetchData(); setTimeout(() => openModalById(u['ID de Usuario']), 500); };
-        refreshModalHistory(u); updateEditModeUI(); if(m.el) m.el.classList.add('open');
-    };
-
-    const updateEditModeUI = () => { const m = ui.modal; const fields = [m.nombre, m.apellido, m.phone, m.section, m.contract]; fields.forEach(f => {if(f) f.disabled = !state.isEditing;}); m.saveBtn.classList.toggle('hidden', !state.isEditing); m.editBtn.className = state.isEditing ? 'w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center' : 'w-10 h-10 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center'; };
-    if(ui.modal.editBtn) ui.modal.editBtn.onclick = () => { state.isEditing = !state.isEditing; updateEditModeUI(); };
-    if(ui.modal.saveBtn) ui.modal.saveBtn.onclick = async () => { ui.modal.saveBtn.innerHTML = 'GUARDANDO...'; await fetch(SCRIPT_URL, { method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({ action: 'editUser', id: state.currentUser['ID de Usuario'], nombre: ui.modal.nombre.value, apellido: ui.modal.apellido.value, telefono: ui.modal.phone.value, seccion: ui.modal.section.value, contrato: ui.modal.contract.value }) }); state.isEditing = false; updateEditModeUI(); fetchData(); ui.modal.saveBtn.textContent = 'Guardar Cambios'; };
-    document.querySelectorAll('.point-btn').forEach(b => b.onclick = async () => { const val = parseInt(b.dataset.val); const current = parseInt(ui.modal.puntos.textContent); ui.modal.puntos.textContent = current + val; await fetch(SCRIPT_URL, { method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({ action: 'updatePoints', id: state.currentUser['ID de Usuario'], amount: val }) }); });
-    const kickUser = async btn => { if (!confirm("¿EXPULSAR?")) return; btn.innerHTML = '...'; await fetch(SCRIPT_URL, { method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({ action: 'updateStatus', id: btn.dataset.id, status: 'KICK' }) }); fetchData(); };
-
-    fetchData(); setInterval(fetchData, 5000);
-});
-
-/* ─── LÓGICA MONITOR (CON FILTROS) ─── */
-const MON_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyr447pMQtsKoBfp8qTcB1uyE3rORhgPPmZM6Fgia3BgmIvtlZ_h04uGZrmx_HwubHQ/exec';
-const MON_TIMEOUT_MS = 180000;
-
-function monFormatHora(d) { return d ? d.toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'}) : '--:--'; }
-
-function monBuildCardUniversal(s, isOnline, delay = 0) {
-    const statusLabel = isOnline ? 'En línea' : 'Fuera';
-    return `
-    <div class="card-universal ${isOnline ? 'is-online' : 'is-offline'}" data-name="${(s.Nombre+' '+s.Apellido).toLowerCase()}" data-id="${(s.ID||'').toLowerCase()}" data-area="${(s.Area||'').toLowerCase()}" data-contrato="${(s.TipoContrato||'').toLowerCase()}" style="animation-delay:${delay}s" onclick="monOpenModal('${s.ID}','${s.Nombre} ${s.Apellido}','${s.Area||''}','${s.TipoContrato||''}')">
-        <div class="mon-avatar" style="background:rgba(99,102,241,0.15); color:#6366f1;">${(s.Nombre||'?')[0].toUpperCase()}</div>
-        <div class="status-pill"><span class="status-dot"></span> ${statusLabel}</div>
-        <div class="card-name">${s.Nombre || ''} ${s.Apellido || ''}</div>
-        <div class="card-area">${s.Area || '—'}</div>
-        <div class="mon-footer-mini"><span class="mini-label">ID: ${s.ID || '--'}</span><span class="mini-value">${s.UltimaConexion ? monFormatHora(new Date(s.UltimaConexion)) : '--:--'}</span></div>
-    </div>`;
-}
-
-function monApplySearch() {
-    const q = document.getElementById('monSearchInput').value.trim().toLowerCase();
-    const area = document.getElementById('monFilterArea').value.toLowerCase();
-    const contrato = document.getElementById('monFilterContrato').value.toLowerCase();
-    const cards = document.querySelectorAll('#seccion-monitor .card-universal');
-    let visible = 0;
-    cards.forEach(c => {
-        const mq = !q || c.dataset.name.includes(q) || c.dataset.id.includes(q);
-        const ma = area === 'all' || c.dataset.area === area;
-        const mc = contrato === 'all' || c.dataset.contrato === contrato;
-        const show = mq && ma && mc; c.style.display = show ? '' : 'none'; if (show) visible++;
-    });
-    const cEl = document.getElementById('monSearchCount'); if(cEl) cEl.textContent = `${visible} resultados`;
-}
-
-async function monUpdateMonitor() {
-    const ring = document.getElementById('monRefreshRing'); if(ring) ring.classList.remove('hidden');
-    try {
-        const res = await fetch(`${MON_SCRIPT_URL}?action=getSocios`, { redirect: 'follow' });
-        const json = await res.json();
-        const socios = json.data || [];
-        const now = new Date();
-        const areasSet = new Set(); const contratosSet = new Set();
-        socios.forEach(s => { s._isOnline = s.UltimaConexion && (now - new Date(s.UltimaConexion) < MON_TIMEOUT_MS); if(s.Area) areasSet.add(s.Area); if(s.TipoContrato) contratosSet.add(s.TipoContrato); });
-
-        const fArea = document.getElementById('monFilterArea'); const fCont = document.getElementById('monFilterContrato');
-        if(fArea && fCont) {
-            const curA = fArea.value; const curC = fCont.value;
-            fArea.innerHTML = '<option value="ALL">Área</option>'; Array.from(areasSet).sort().forEach(a => fArea.add(new Option(a, a))); fArea.value = Array.from(areasSet).includes(curA) ? curA : 'ALL';
-            fCont.innerHTML = '<option value="ALL">Contrato</option>'; Array.from(contratosSet).sort().forEach(c => fCont.add(new Option(c, c))); fCont.value = Array.from(contratosSet).includes(curC) ? curC : 'ALL';
-        }
-
-        const online = socios.filter(s => s._isOnline).length;
-        if(document.getElementById('countOnline')) document.getElementById('countOnline').textContent = online;
-        if(document.getElementById('countTotal')) document.getElementById('countTotal').textContent = socios.length;
-        if(document.getElementById('countOffline')) document.getElementById('countOffline').textContent = socios.length - online;
-        if(document.getElementById('countPct')) document.getElementById('countPct').textContent = Math.round((online/socios.length)*100) + '%';
-
-        const top6 = [...socios].filter(s => s.UltimaConexion).sort((a,b) => new Date(b.UltimaConexion) - new Date(a.UltimaConexion)).slice(0, 6);
-        const top6Cont = document.getElementById('monTop6'); if(top6Cont) top6Cont.innerHTML = top6.map((s, i) => monBuildCardUniversal(s, s._isOnline, i * 0.05)).join('');
-        const genGrid = document.getElementById('monGeneralGrid'); if(genGrid) genGrid.innerHTML = socios.map((s, i) => monBuildCardUniversal(s, s._isOnline, i * 0.02)).join('');
-        monApplySearch();
-    } catch(e) {} finally { if(ring) ring.classList.add('hidden'); }
-}
-
-async function monOpenModal(socioId, nombre, area, contrato) {
-    const overlay = document.getElementById('monModalOverlay'); const loading = document.getElementById('monModalLoading'); const content = document.getElementById('monModalContent');
-    if(document.getElementById('monModalAvatar')) document.getElementById('monModalAvatar').textContent = nombre[0].toUpperCase(); 
-    if(document.getElementById('monModalName')) document.getElementById('monModalName').textContent = nombre; 
-    if(document.getElementById('monModalSub')) document.getElementById('monModalSub').textContent = `${area} · ID: ${socioId}`;
-    if(loading) loading.style.display = 'block'; if(content) content.classList.add('hidden'); if(overlay) overlay.classList.add('open');
-    try {
-        const res = await fetch(`${MON_SCRIPT_URL}?action=getHistorialConexiones&socioId=${encodeURIComponent(socioId)}`, { redirect: 'follow' });
-        const json = await res.json(); const rows = json.data || [];
-        const stats = document.getElementById('monModalStatsGrid');
-        if(stats) stats.innerHTML = `<div class="mon-modal-stat bg-white/5 p-3 rounded-xl"><div class="mon-modal-stat-num text-indigo-400 font-bold text-lg">${rows.length}</div><div class="mon-modal-stat-lbl text-[8px] uppercase">Visitas</div></div><div class="mon-modal-stat bg-white/5 p-3 rounded-xl"><div class="mon-modal-stat-num text-emerald-400 font-bold text-lg">${new Set(rows.map(r => r.entrada.slice(0,10))).size}</div><div class="mon-modal-stat-lbl text-[8px] uppercase">Días</div></div><div class="mon-modal-stat bg-white/5 p-3 rounded-xl"><div class="mon-modal-stat-num text-slate-400 font-bold text-lg">--</div><div class="mon-modal-stat-lbl text-[8px] uppercase">Promedio</div></div>`;
-        const list = document.getElementById('monModalHistorial');
-        if(list) list.innerHTML = rows.slice(0, 10).map(r => `<div class="p-3 bg-white/5 rounded-xl border border-white/5"><div class="text-[11px] text-white font-bold">${new Date(r.entrada).toLocaleDateString()}</div><div class="text-[10px] text-slate-500">${monFormatHora(new Date(r.entrada))} → ${r.salida ? monFormatHora(new Date(r.salida)) : 'Activo'}</div></div>`).join('');
-        if(loading) loading.style.display = 'none'; if(content) content.classList.remove('hidden');
-    } catch(e) { if(loading) loading.textContent = 'Error.'; }
-}
-
-function monCloseModal(e) { if (e && e.target === document.getElementById('monModalOverlay')) document.getElementById('monModalOverlay').classList.remove('open'); }
-setInterval(monUpdateMonitor, 30000); monUpdateMonitor();
-setHomeView('fila'); 
-</script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/config.js"></script>
+    <script src="js/comun.js"></script>
+    <script src="js/publico.js"></script>
 </body>
 </html>
