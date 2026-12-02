@@ -132,6 +132,7 @@ function cambiarTab(t) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
     history.replaceState(null, '', '#' + t);
+    if (t === 'ajustes') setTimeout(iniciarMapaAdmin, 0);
 }
 document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => cambiarTab(b.dataset.tab)));
 
@@ -805,6 +806,7 @@ function renderAjustes() {
     $('aj-direccion').value = a.direccion || '';
     $('aj-lat').value = a.gps_lat ?? '';
     $('aj-lng').value = a.gps_lng ?? '';
+    moverMarcador(true);
     $('aj-politica').value = a.politica_uso || '';
     $('aj-contrato').value = a.contrato_reserva || '';
     $('aj-version').textContent = a.textos_actualizados ? 'Textos vigentes desde ' + new Date(a.textos_actualizados).toLocaleString('es-CL') : '';
@@ -1014,6 +1016,63 @@ $('btn-guardar-textos').addEventListener('click', async () => {
     if (error) return showToast(/textos/.test(error.message) ? 'Falta un paso en Supabase: corre la línea SQL de textos (ver README).' : msgError(error), 'error');
     A.ajustes = data;
     showToast('Textos guardados. Ya se ven en la página.');
+});
+
+// ---- Mapa para marcar la ubicación exacta (Leaflet + OpenStreetMap) ----
+const MAPA_DEF = [-41.3178, -72.9854];   // Puerto Varas, si aún no hay ubicación
+let mapaAdmin = null, marcadorAdmin = null;
+
+function coordsForm() {
+    const lat = parseFloat($('aj-lat').value), lng = parseFloat($('aj-lng').value);
+    return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+}
+function fijarCoords(lat, lng) {
+    $('aj-lat').value = lat.toFixed(6);
+    $('aj-lng').value = lng.toFixed(6);
+    moverMarcador(false);
+}
+function moverMarcador(centrar) {
+    if (!mapaAdmin) return;
+    const c = coordsForm();
+    if (!c) return;
+    if (!marcadorAdmin) {
+        marcadorAdmin = L.marker(c, { draggable: true }).addTo(mapaAdmin);
+        marcadorAdmin.on('dragend', () => { const p = marcadorAdmin.getLatLng(); fijarCoords(p.lat, p.lng); });
+    } else marcadorAdmin.setLatLng(c);
+    if (centrar) mapaAdmin.setView(c, Math.max(mapaAdmin.getZoom(), 16));
+}
+function iniciarMapaAdmin() {
+    if (typeof L === 'undefined') return;
+    if (mapaAdmin) { mapaAdmin.invalidateSize(); return; }
+    const c = coordsForm();
+    mapaAdmin = L.map('mapa-admin').setView(c || MAPA_DEF, c ? 16 : 12);
+    const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapaAdmin);
+    const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' });
+    L.control.layers({ 'Mapa': calles, 'Satélite': satelite }).addTo(mapaAdmin);
+    mapaAdmin.on('click', e => fijarCoords(e.latlng.lat, e.latlng.lng));
+    moverMarcador(true);
+}
+['aj-lat', 'aj-lng'].forEach(id => $(id).addEventListener('change', () => moverMarcador(true)));
+
+async function buscarLugar() {
+    const q = $('mapa-buscar').value.trim();
+    if (!q) return;
+    try {
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=cl&q=' + encodeURIComponent(q));
+        const d = await r.json();
+        if (!d.length) return showToast('No se encontró ese lugar. Prueba con otro nombre o muévete en el mapa.', 'warning');
+        mapaAdmin.setView([+d[0].lat, +d[0].lon], 16);
+        showToast('Ahora pincha el punto exacto en el mapa.');
+    } catch { showToast('No se pudo buscar. Muévete en el mapa a mano.', 'warning'); }
+}
+$('mapa-btn-buscar').addEventListener('click', buscarLugar);
+$('mapa-buscar').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); buscarLugar(); } });
+$('mapa-btn-yo').addEventListener('click', () => {
+    if (!navigator.geolocation) return showToast('Este dispositivo no permite usar el GPS.', 'warning');
+    navigator.geolocation.getCurrentPosition(
+        p => { fijarCoords(p.coords.latitude, p.coords.longitude); moverMarcador(true); showToast('Ubicación tomada. Revisa el marcador y guarda.'); },
+        () => showToast('No se pudo obtener la ubicación (revisa el permiso del GPS).', 'warning'),
+        { enableHighAccuracy: true, timeout: 15000 });
 });
 
 // ============================================================

@@ -65,10 +65,13 @@ function aplicarAjustes() {
     const gpsBox = document.getElementById('gps-box');
     if (hayGps) {
         document.getElementById('gps-coords').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-        const d = 0.04;
+        const d = 0.006;   // acercado al punto exacto
         document.getElementById('mapa-iframe').src =
             `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d * 1.6}%2C${lat - d}%2C${lng + d * 1.6}%2C${lat + d}&layer=mapnik&marker=${lat}%2C${lng}`;
-        document.getElementById('mapa-externo').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+        document.getElementById('mapa-externo').href = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+        const waze = document.getElementById('mapa-waze');
+        waze.href = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
+        waze.classList.remove('hidden');
     } else {
         gpsBox.classList.add('hidden');
         document.getElementById('mapa-iframe').src = 'https://www.openstreetmap.org/export/embed.html?bbox=-73.0250%2C-41.3450%2C-72.7800%2C-41.2700&layer=mapnik';
