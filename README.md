@@ -97,6 +97,12 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
      anula sola y las fechas se liberan (se avisa al admin y al cliente).
   3. Al enviar, la base vuelve a revisar todo con un candado por cabaña: si
      dos personas envían en el mismo segundo, solo una queda.
+- **Visitas** (pestaña del admin): contador anónimo de personas que entran
+  (un número al azar por navegador; sin nombre, correo ni IP). Muestra en
+  línea ahora, hoy, 7 y 30 días, gráfico diario, dispositivos, de dónde
+  llegan y cuántos visitantes reservaron. No cuenta al admin ni el editor.
+- **Prueba de concurrencia**: ver `pruebas/concurrencia/` (pgbench, 90
+  personas a la vez; 0 choques de fechas, 0 deadlocks).
 - **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
   eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
   muestra todos sus datos; pinchar un día libre crea una reserva ese día.

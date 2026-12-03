@@ -898,6 +898,83 @@ create trigger cab_reservas_avisos after insert or update on public.cab_reservas
     for each row execute function public.cab_trg_avisos();
 
 -- ═══════════════════════════════════════════════════════════════════════
+-- CONTADOR DE VISITAS (anónimo: un número al azar por navegador; sin nombre,
+-- correo ni IP). Una fila por visitante y día. Solo el admin ve el resumen.
+-- ═══════════════════════════════════════════════════════════════════════
+create table if not exists public.cab_visitas (
+    dia         date not null,
+    visitante   text not null,
+    vistas      int  not null default 1,
+    primera     timestamptz not null default now(),
+    ultima      timestamptz not null default now(),
+    dispositivo text not null default '',
+    origen      text not null default '',
+    nuevo       boolean not null default false,
+    primary key (dia, visitante)
+);
+create index if not exists cab_visitas_ultima on public.cab_visitas (ultima);
+alter table public.cab_visitas enable row level security;   -- sin políticas: solo por funciones
+
+-- La página la llama al abrirse (p_ping = false) y cada minuto mientras está abierta (p_ping = true)
+create or replace function public.cab_registrar_visita(p_visitante text, p_dispositivo text, p_origen text, p_nuevo boolean, p_ping boolean default false)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_dia date := (now() at time zone 'America/Santiago')::date;
+begin
+    if coalesce(length(p_visitante), 0) not between 16 and 64 then return; end if;
+    insert into public.cab_visitas (dia, visitante, dispositivo, origen, nuevo, vistas)
+    values (v_dia, p_visitante, left(coalesce(p_dispositivo, ''), 20), left(coalesce(p_origen, ''), 60), coalesce(p_nuevo, false),
+            case when p_ping then 0 else 1 end)
+    on conflict (dia, visitante) do update
+       set ultima = now(),
+           vistas = public.cab_visitas.vistas + case when p_ping then 0 else 1 end;
+end;
+$$;
+revoke all on function public.cab_registrar_visita(text, text, text, boolean, boolean) from public;
+grant execute on function public.cab_registrar_visita(text, text, text, boolean, boolean) to anon, authenticated;
+
+-- Resumen para el panel (solo admin)
+create or replace function public.cab_estadisticas_visitas(p_dias int default 30)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+    v_hoy date := (now() at time zone 'America/Santiago')::date;
+    v_dias int := least(greatest(coalesce(p_dias, 30), 7), 365);
+    v_desde date;
+begin
+    if not public.cab_es_admin() then raise exception 'no autorizado'; end if;
+    v_desde := v_hoy - (v_dias - 1);
+    return jsonb_build_object(
+        'ahora',      (select count(*) from public.cab_visitas where ultima > now() - interval '3 minutes'),
+        'hoy',        (select count(*) from public.cab_visitas where dia = v_hoy),
+        'ayer',       (select count(*) from public.cab_visitas where dia = v_hoy - 1),
+        'vistas_hoy', (select coalesce(sum(vistas), 0) from public.cab_visitas where dia = v_hoy),
+        'd7',         (select count(distinct visitante) from public.cab_visitas where dia > v_hoy - 7),
+        'd7_previo',  (select count(distinct visitante) from public.cab_visitas where dia between v_hoy - 13 and v_hoy - 7),
+        'periodo',    (select count(distinct visitante) from public.cab_visitas where dia >= v_desde),
+        'nuevos',     (select count(*) from public.cab_visitas where dia >= v_desde and nuevo),
+        'total',      (select count(distinct visitante) from public.cab_visitas),
+        'desde',      (select min(dia) from public.cab_visitas),
+        'solicitudes',(select count(*) from public.cab_reservas where origen = 'web' and creado >= v_desde::timestamptz),
+        'serie', (select coalesce(jsonb_agg(jsonb_build_object('dia', g::date, 'visitantes', coalesce(x.v, 0), 'vistas', coalesce(x.p, 0)) order by g), '[]'::jsonb)
+                    from generate_series(v_desde, v_hoy, interval '1 day') g
+                    left join (select dia, count(*) v, sum(vistas) p from public.cab_visitas where dia >= v_desde group by dia) x on x.dia = g::date),
+        'dispositivos', (select coalesce(jsonb_object_agg(d, n), '{}'::jsonb) from
+                    (select coalesce(nullif(dispositivo, ''), 'otro') d, count(distinct visitante) n from public.cab_visitas where dia >= v_desde group by 1) t),
+        'origenes', (select coalesce(jsonb_agg(jsonb_build_object('origen', o, 'visitantes', n) order by n desc), '[]'::jsonb) from
+                    (select coalesce(nullif(origen, ''), 'directo') o, count(distinct visitante) n from public.cab_visitas where dia >= v_desde
+                      group by 1 order by 2 desc limit 8) t)
+    );
+end;
+$$;
+revoke all on function public.cab_estadisticas_visitas(int) from public;
+grant execute on function public.cab_estadisticas_visitas(int) to authenticated;
+
+-- Aviso de privacidad en la política (una sola vez)
+update public.cab_ajustes
+   set politica_uso = politica_uso || E'\n\n' || $c$## 8. Estadísticas de visitas
+Contamos las visitas a la página de forma anónima (un número al azar guardado en tu navegador, sin nombre, correo ni dirección IP), solo para saber cuántas personas nos visitan.$c$
+ where id = 1 and politica_uso not like '%Estadísticas de visitas%';
+
+-- ═══════════════════════════════════════════════════════════════════════
 -- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso
 -- que manda el admin al guardar; esto agrega los cambios nativos de las tablas.
 -- ═══════════════════════════════════════════════════════════════════════

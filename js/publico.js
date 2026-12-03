@@ -915,6 +915,32 @@ function escucharCambios() {
     setInterval(() => { if (!document.hidden) refrescarContenido(); }, 60000);
 }
 
+// ==================== CONTADOR DE VISITAS (anónimo) ====================
+// Un número al azar por navegador (no se guarda nombre, correo ni IP).
+// No cuenta: el modo edición, los dispositivos del administrador ni robots.
+function registrarVisita() {
+    if (MODO_EDITOR || localStorage.getItem('cab-soy-admin') || navigator.webdriver) return;
+    let id = localStorage.getItem('cab-visitante'), nuevo = false;
+    if (!id) {
+        id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/-/g, '');
+        localStorage.setItem('cab-visitante', id); nuevo = true;
+    }
+    const ua = navigator.userAgent;
+    const dispositivo = PWA_INSTALADA() ? 'app' : /ipad|tablet/i.test(ua) ? 'tablet' : /mobi|android|iphone/i.test(ua) ? 'movil' : 'computador';
+    const q = new URLSearchParams(location.search);
+    let origen = q.get('utm_source') || '';
+    if (!origen && document.referrer) {
+        try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h !== location.hostname) origen = h; } catch (e) {}
+    }
+    if (!origen && PWA_INSTALADA()) origen = 'app instalada';
+    const enviar = ping => cabDb.rpc('cab_registrar_visita', { p_visitante: id, p_dispositivo: dispositivo, p_origen: origen || 'directo', p_nuevo: nuevo && !ping, p_ping: ping })
+        .then(() => {}, () => {});
+    enviar(false);
+    // "en línea ahora": un pulso por minuto mientras la página está a la vista
+    setInterval(() => { if (!document.hidden) enviar(true); }, 60000);
+}
+function PWA_INSTALADA() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+
 // ==================== INICIO ====================
 window.addEventListener('DOMContentLoaded', async () => {
     // Guardar los textos originales antes de que nada los cambie
@@ -940,6 +966,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     actualizarResumen();
     _firmaContenido = firma();
     escucharCambios();
+    registrarVisita();
     // empezar a escribir los datos también cuenta como "estoy reservando"
     ['guest-name', 'guest-phone', 'guest-email'].forEach(id => document.getElementById(id)
         .addEventListener('input', () => { if (!_retencion) pedirRetencion(); }, { once: true }));

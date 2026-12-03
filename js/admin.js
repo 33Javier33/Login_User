@@ -43,10 +43,12 @@ async function iniciarPanel(session) {
         return;
     }
     $('admin-usuario').textContent = session.user.email;
+    localStorage.setItem('cab-soy-admin', '1');    // las visitas de este dispositivo no se cuentan
     mostrarVista('panel');
     await cargarTodo();
     escucharReservas();
     revisarSuscripcion();
+    cargarVisitas();
     cambiarTab(location.hash.replace('#', '') || 'reservas');
 }
 
@@ -172,6 +174,7 @@ function cambiarTab(t) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('activo', b.dataset.tab === t));
     history.replaceState(null, '', '#' + t);
     if (t === 'ajustes') setTimeout(iniciarMapaAdmin, 0);
+    if (t === 'visitas') setTimeout(() => (A.vis ? renderVisitas() : cargarVisitas()), 0);
 }
 document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => cambiarTab(b.dataset.tab)));
 
@@ -1731,6 +1734,159 @@ async function revisarSuscripcion() {
     pintarBotonNotif();
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tipo === 'resuscribir') revisarSuscripcion(); });
+
+// ============================================================
+// VISITAS (contador anónimo)
+// ============================================================
+const VIS_COLOR = '#2f855a';        // verde de marca validado (croma y contraste OK sobre blanco)
+const VIS_GRILLA = '#e7e5e4', VIS_TEXTO = '#57534e';
+A.vis = null;
+const nf = n => Number(n || 0).toLocaleString('es-CL');
+const fechaCorta = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}`; };
+
+async function cargarVisitas() {
+    const dias = parseInt($('vis-dias').value, 10) || 30;
+    const { data, error } = await cabDb.rpc('cab_estadisticas_visitas', { p_dias: dias });
+    if (error) {
+        if (A.tab === 'visitas') $('vis-kpis').innerHTML = `<div class="col-span-full text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            ${/cab_estadisticas_visitas|function/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : esc(msgError(error))}</div>`;
+        return;
+    }
+    if (!data || typeof data !== 'object') return;
+    A.vis = data;
+    $('badge-vis').textContent = nf(data.hoy) + ' hoy';
+    $('badge-vis').classList.remove('hidden');
+    renderVisitas();
+}
+
+function delta(actual, previo, etiqueta) {
+    if (!previo && !actual) return `<p class="text-[11px] text-stone-400 mt-1">sin datos ${etiqueta}</p>`;
+    if (!previo) return `<p class="text-[11px] text-stone-500 mt-1">${etiqueta}: 0</p>`;
+    const d = Math.round((actual - previo) * 100 / previo);
+    const sube = d >= 0;
+    return `<p class="text-[11px] mt-1 font-semibold ${sube ? 'text-emerald-700' : 'text-red-700'}">
+        <i class="fa-solid ${sube ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}"></i> ${sube ? '+' : ''}${d}% <span class="font-normal text-stone-500">${etiqueta}</span></p>`;
+}
+
+function renderVisitas() {
+    const v = A.vis;
+    if (!v) return;
+    const dias = (v.serie || []).length;
+    const conv = v.periodo ? Math.round(v.solicitudes * 1000 / v.periodo) / 10 : 0;
+    const tile = (lbl, val, extra = '', ico = '') => `<div class="bg-white rounded-2xl border border-stone-200 p-4">
+        <p class="text-xs text-stone-500 flex items-center gap-1.5">${ico}${lbl}</p>
+        <p class="text-2xl font-semibold text-stone-900 mt-1">${val}</p>${extra}</div>`;
+    $('vis-kpis').innerHTML =
+        tile('En línea ahora', nf(v.ahora), '<p class="text-[11px] text-stone-500 mt-1">con la página abierta</p>',
+             `<span class="relative flex w-2 h-2"><span class="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 ${v.ahora ? 'animate-ping' : ''}"></span><span class="relative inline-flex rounded-full w-2 h-2 ${v.ahora ? 'bg-emerald-500' : 'bg-stone-300'}"></span></span>`) +
+        tile('Visitantes hoy', nf(v.hoy), delta(v.hoy, v.ayer, 'vs. ayer completo') + `<p class="text-[11px] text-stone-500">${nf(v.vistas_hoy)} páginas vistas</p>`) +
+        tile('Últimos 7 días', nf(v.d7), delta(v.d7, v.d7_previo, 'vs. 7 días previos')) +
+        tile(`Últimos ${dias} días`, nf(v.periodo), `<p class="text-[11px] text-stone-500 mt-1">${nf(v.nuevos)} nuevos · ${nf(v.total)} en total</p>`) +
+        tile(`Solicitudes de reserva (${dias} d)`, nf(v.solicitudes), `<p class="text-[11px] text-stone-500 mt-1">${conv}% de los visitantes reservó</p>`);
+    $('vis-titulo').textContent = `Visitantes por día — últimos ${dias} días`;
+    pintarGraficoVisitas();
+    pintarTablaVisitas();
+    pintarListasVisitas();
+}
+
+// Columnas: una serie (sin leyenda), barras finas con punta redondeada, grilla tenue,
+// valor solo en la barra de hoy y tooltip al pasar el mouse / tocar.
+function pintarGraficoVisitas() {
+    const serie = (A.vis && A.vis.serie) || [];
+    const cont = $('vis-grafico');
+    const W = Math.max(cont.clientWidth || 600, 320), H = 220;
+    const m = { t: 18, r: 8, b: 26, l: 36 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const max = Math.max(1, ...serie.map(d => d.visitantes));
+    // ticks limpios
+    const paso = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(p => max / p <= 4) || Math.ceil(max / 4);
+    const tope = Math.ceil(max / paso) * paso;
+    const y = val => m.t + ih - (val / tope) * ih;
+    const slot = iw / Math.max(serie.length, 1);
+    const bw = Math.min(24, Math.max(3, slot - 2));       // ≤24px y 2px de aire entre barras
+    const r = Math.min(4, bw / 2);
+    const cada = serie.length > 45 ? 14 : serie.length > 14 ? 5 : 1;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Visitantes por día" style="display:block;overflow:visible">`;
+    for (let t = 0; t <= tope; t += paso) {
+        svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="${VIS_GRILLA}" stroke-width="1"/>
+                <text x="${m.l - 6}" y="${y(t) + 3.5}" text-anchor="end" font-size="10" fill="${VIS_TEXTO}">${nf(t)}</text>`;
+    }
+    serie.forEach((d, i) => {
+        const x = m.l + i * slot + (slot - bw) / 2, h = ih * d.visitantes / tope, top = m.t + ih - h;
+        if (d.visitantes > 0) {
+            const rr = Math.min(r, h);
+            svg += `<path d="M${x},${m.t + ih} V${top + rr} Q${x},${top} ${x + rr},${top} H${x + bw - rr} Q${x + bw},${top} ${x + bw},${top + rr} V${m.t + ih} Z" fill="${VIS_COLOR}"/>`;
+        }
+        const esUlt = i === serie.length - 1;
+        if (esUlt && d.visitantes > 0) svg += `<text x="${x + bw / 2}" y="${top - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="#292524">${nf(d.visitantes)}</text>`;
+        if (i % cada === 0 || esUlt) svg += `<text x="${m.l + i * slot + slot / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="${VIS_TEXTO}">${esUlt ? 'Hoy' : fechaCorta(d.dia)}</text>`;
+        // zona sensible: toda la columna (más grande que la barra)
+        svg += `<rect data-vis-i="${i}" x="${m.l + i * slot}" y="${m.t}" width="${slot}" height="${ih}" fill="transparent" style="cursor:pointer"/>`;
+    });
+    svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}" stroke="#d6d3d1" stroke-width="1"/></svg>
+            <div id="vis-tip" class="hidden absolute pointer-events-none bg-stone-900 text-white text-xs rounded-lg px-2.5 py-1.5 shadow-lg whitespace-nowrap"></div>`;
+    cont.innerHTML = svg;
+    const tip = $('vis-tip');
+    const mostrar = e => {
+        const el = e.target.closest('[data-vis-i]');
+        cont.querySelectorAll('[data-vis-i]').forEach(rc => rc.setAttribute('fill', 'transparent'));
+        if (!el) { tip.classList.add('hidden'); return; }
+        el.setAttribute('fill', 'rgba(47,133,90,0.08)');
+        const d = serie[+el.dataset.visI];
+        const [yy, mm, dd] = d.dia.split('-').map(Number);
+        const nombre = new Date(yy, mm - 1, dd).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+        tip.innerHTML = `<p class="font-semibold capitalize">${nombre}</p><p><span class="inline-block w-2 h-2 rounded-sm mr-1" style="background:${VIS_COLOR}"></span>${nf(d.visitantes)} visitantes · ${nf(d.vistas)} páginas vistas</p>`;
+        tip.classList.remove('hidden');
+        const bx = el.getBoundingClientRect(), cb = cont.getBoundingClientRect();
+        let left = bx.left - cb.left + bx.width / 2 - tip.offsetWidth / 2;
+        left = Math.max(0, Math.min(left, cb.width - tip.offsetWidth));
+        tip.style.left = left + 'px'; tip.style.top = '-4px';
+    };
+    cont.onmousemove = mostrar;
+    cont.onclick = mostrar;
+    cont.onmouseleave = () => { tip.classList.add('hidden'); cont.querySelectorAll('[data-vis-i]').forEach(rc => rc.setAttribute('fill', 'transparent')); };
+}
+
+function pintarTablaVisitas() {
+    const serie = ((A.vis && A.vis.serie) || []).slice().reverse();
+    $('vis-tabla').innerHTML = `<table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-xs text-stone-500 border-b border-stone-200">
+        <th class="py-2">Día</th><th class="py-2 text-right">Visitantes</th><th class="py-2 text-right">Páginas vistas</th></tr></thead><tbody>
+        ${serie.map(d => `<tr class="border-b border-stone-100"><td class="py-1.5">${fechaCL(d.dia)}</td><td class="py-1.5 text-right font-semibold">${nf(d.visitantes)}</td><td class="py-1.5 text-right">${nf(d.vistas)}</td></tr>`).join('')}
+        </tbody></table>`;
+}
+
+function pintarListasVisitas() {
+    const v = A.vis;
+    const NOMBRES = { movil: 'Teléfono', computador: 'Computador', tablet: 'Tablet', app: 'App instalada', otro: 'Otro' };
+    const ICONOS = { movil: 'fa-mobile-screen', computador: 'fa-display', tablet: 'fa-tablet-screen-button', app: 'fa-mobile-screen-button', otro: 'fa-circle-question' };
+    const fila = (ico, nombre, n, total) => {
+        const pct = total ? Math.round(n * 100 / total) : 0;
+        return `<div><div class="flex justify-between text-xs mb-1"><span class="text-stone-700"><i class="fa-solid ${ico} w-4 text-stone-400"></i> ${esc(nombre)}</span>
+            <span class="font-semibold text-stone-900">${nf(n)} <span class="font-normal text-stone-500">(${pct}%)</span></span></div>
+            <div class="h-2 rounded-full bg-emerald-50 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${VIS_COLOR}"></div></div></div>`;
+    };
+    const disp = Object.entries(v.dispositivos || {}).sort((a, b) => b[1] - a[1]);
+    const tD = disp.reduce((a, [, n]) => a + n, 0);
+    $('vis-disp').innerHTML = disp.length ? disp.map(([k, n]) => fila(ICONOS[k] || 'fa-circle', NOMBRES[k] || k, n, tD)).join('') : '<p class="text-xs text-stone-500">Aún no hay visitas.</p>';
+    const orig = v.origenes || [];
+    const tO = orig.reduce((a, o) => a + o.visitantes, 0);
+    const icoOrig = o => /google/.test(o) ? 'fa-magnifying-glass' : /instagram/.test(o) ? 'fa-hashtag' : /facebook/.test(o) ? 'fa-users' : /whatsapp|wa\.me/.test(o) ? 'fa-comment' : /airbnb|booking/.test(o) ? 'fa-bed' : o === 'directo' ? 'fa-link' : 'fa-globe';
+    $('vis-orig').innerHTML = orig.length ? orig.map(o => fila(icoOrig(o.origen), o.origen === 'directo' ? 'Directo (link o escrito)' : o.origen, o.visitantes, tO)).join('') : '<p class="text-xs text-stone-500">Aún no hay visitas.</p>';
+}
+
+$('vis-dias').addEventListener('change', cargarVisitas);
+$('vis-recargar').addEventListener('click', cargarVisitas);
+$('vis-tabla-btn').addEventListener('click', () => {
+    const verTabla = $('vis-tabla').classList.toggle('hidden') === false;
+    $('vis-grafico').classList.toggle('hidden', verTabla);
+    $('vis-tabla-btn').querySelector('span').textContent = verTabla ? 'Ver gráfico' : 'Ver tabla';
+});
+window.addEventListener('resize', () => { if (A.tab === 'visitas' && A.vis) pintarGraficoVisitas(); });
+// se actualiza solo cada 30 s mientras miras la pestaña (y cada 2 min el número del menú)
+setInterval(() => {
+    if ($('vista-panel').classList.contains('hidden') || document.hidden) return;
+    if (A.tab === 'visitas' || Date.now() % 120000 < 30000) cargarVisitas();
+}, 30000);
 
 // ============================================================
 // RESEÑAS

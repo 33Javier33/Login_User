@@ -19,6 +19,7 @@
     <meta name="apple-mobile-web-app-title" content="Admin Cabañas">
     <style>
         .tab-btn.activo { background: #234034; color: #fff; }
+        .tab-btn { white-space: nowrap; flex-shrink: 0; }
         .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .85rem; border-radius: .7rem; font-size: .75rem; font-weight: 600; transition: all .15s; }
         .btn:disabled { opacity: .5; cursor: not-allowed; }
         .btn-p { background: #2a5040; color: #fff; } .btn-p:hover { background: #1d352c; }
@@ -78,6 +79,7 @@
             </div>
             <nav class="max-w-7xl mx-auto px-4 pb-3 flex gap-1.5 overflow-x-auto">
                 <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="reservas"><i class="fa-regular fa-calendar-check"></i>Reservas <span id="badge-pend" class="chip est-pendiente hidden"></span></button>
+                <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="visitas"><i class="fa-solid fa-chart-column"></i>Visitas <span id="badge-vis" class="chip bg-emerald-100 text-emerald-800 hidden"></span></button>
                 <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="calendario"><i class="fa-regular fa-calendar-days"></i>Calendario</button>
                 <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="cabanas"><i class="fa-solid fa-house-chimney"></i>Cabañas y fotos</button>
                 <button class="tab-btn btn text-stone-200 hover:bg-white/10" data-tab="enlaces"><i class="fa-solid fa-link"></i>Enlaces</button>
@@ -137,6 +139,43 @@
                     </div>
                 </div>
                 <div id="res-lista" class="space-y-6"></div>
+            </section>
+
+            <!-- ========== VISITAS ========== -->
+            <section id="tab-visitas" class="tab hidden space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm text-stone-600">Personas que entran a la página (anónimo). No se cuentan tus propias visitas desde este dispositivo ni el modo edición.</p>
+                    <div class="flex items-center gap-2">
+                        <select id="vis-dias" class="campo !py-2 !w-auto">
+                            <option value="7">Últimos 7 días</option>
+                            <option value="30" selected>Últimos 30 días</option>
+                            <option value="90">Últimos 90 días</option>
+                        </select>
+                        <button id="vis-recargar" class="btn btn-s" title="Actualizar"><i class="fa-solid fa-rotate"></i></button>
+                    </div>
+                </div>
+                <div id="vis-kpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+                <div class="bg-white rounded-2xl border border-stone-200 p-4">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div>
+                            <h3 class="font-bold text-stone-900 text-sm" id="vis-titulo">Visitantes por día</h3>
+                            <p class="text-xs text-stone-500">Personas distintas que entraron cada día. Pasa el dedo o el mouse sobre una barra para ver el detalle.</p>
+                        </div>
+                        <button id="vis-tabla-btn" class="btn btn-s !py-1.5"><i class="fa-solid fa-table"></i><span>Ver tabla</span></button>
+                    </div>
+                    <div id="vis-grafico" class="relative"></div>
+                    <div id="vis-tabla" class="hidden max-h-80 overflow-y-auto"></div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+                        <h3 class="font-bold text-stone-900 text-sm mb-3">Desde qué dispositivo</h3>
+                        <div id="vis-disp" class="space-y-2.5"></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+                        <h3 class="font-bold text-stone-900 text-sm mb-3">De dónde llegan</h3>
+                        <div id="vis-orig" class="space-y-2.5"></div>
+                    </div>
+                </div>
             </section>
 
             <!-- ========== CALENDARIO ========== -->
