@@ -179,3 +179,98 @@ async function guardando(btn, fn, textoOk = 'Guardado') {
     delete btn.dataset.ocupado;
     return ok;
 }
+
+// ============================================================
+// DATOS BANCARIOS (se guardan como texto "Etiqueta: valor" por línea,
+// así lo antiguo sigue funcionando y el huésped lo ve ordenado)
+// ============================================================
+const BANCOS_CL = ['BancoEstado', 'Banco de Chile', 'Banco Santander', 'Banco BCI', 'Scotiabank', 'Banco Itaú', 'Banco BICE',
+    'Banco Security', 'Banco Falabella', 'Banco Ripley', 'Banco Consorcio', 'Banco Internacional', 'Coopeuch', 'Tenpo',
+    'Mercado Pago', 'MACH', 'Prepago Los Héroes', 'HSBC'];
+const TIPOS_CUENTA = ['Cuenta RUT', 'Cuenta corriente', 'Cuenta vista', 'Cuenta de ahorro', 'Chequera electrónica'];
+const CAMPOS_BANCO = [
+    ['banco', 'Banco'], ['tipo', 'Tipo de cuenta'], ['numero', 'N° de cuenta'],
+    ['titular', 'Titular'], ['rut', 'RUT'], ['correo', 'Correo'], ['nota', 'Nota']
+];
+
+function armarDatosPago(d) {
+    return CAMPOS_BANCO.filter(([k]) => (d[k] || '').trim()).map(([k, l]) => `${l}: ${d[k].trim()}`).join('\n');
+}
+
+// Lee el texto guardado (nuevo o escrito a mano antes) y lo separa en campos
+function leerDatosPago(texto) {
+    const d = { banco: '', tipo: '', numero: '', titular: '', rut: '', correo: '', nota: '' };
+    const extra = [];
+    String(texto || '').split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+        const m = l.match(/^([^:]{2,30}):\s*(.*)$/);
+        const k = m ? m[1].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() : '';
+        const v = m ? m[2].trim() : l;
+        if (!m) {
+            // Líneas sin "Etiqueta:" (escritas a mano antes): reconocer banco, tipo, número, RUT y correo
+            const plano = l.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bcta\.?\b/g, 'cuenta').replace(/\s+/g, '');
+            const llave = b => b.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+            const banco = !d.banco && (BANCOS_CL.find(b => plano.includes(llave(b))) ||
+                                       BANCOS_CL.find(b => /^banco./i.test(b) && llave(b).replace(/^banco(de)?/, '').length > 2 && plano.includes(llave(b).replace(/^banco(de)?/, ''))));
+            const tipo = !d.tipo && TIPOS_CUENTA.find(t => plano.includes(t.toLowerCase().replace(/\s+/g, '')));
+            const rut = l.match(/\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/);
+            const mail = l.match(/[^@\s]+@[^@\s]+\.[^@\s]+/);
+            let usado = false;
+            if (banco) { d.banco = banco; usado = true; }
+            if (tipo) { d.tipo = tipo; usado = true; }
+            if (rut && !d.rut) { d.rut = rut[0]; usado = true; }
+            else if (mail && !d.correo) { d.correo = mail[0]; usado = true; }
+            const num = !rut && l.replace(/[^\d\s-]/g, ' ').match(/\d[\d-]{5,}/);
+            if (num && !d.numero && (tipo || banco || /cuenta|cta|n[°º]|numero|nro/i.test(l))) { d.numero = num[0]; usado = true; }
+            else if (num && usado) extra.push(l);          // por si acaso: no perder nada
+            if (!usado) extra.push(l);
+            return;
+        }
+        if (!v || /^\.+$/.test(v)) return;
+        if (/^banco$|entidad/.test(k)) d.banco = v;
+        else if (/tipo/.test(k)) d.tipo = v;
+        else if (/n.? ?de cuenta|numero|nro|^cuenta$|n°/.test(k)) d.numero = v;
+        else if (/titular|nombre/.test(k)) d.titular = v;
+        else if (/rut/.test(k)) d.rut = v;
+        else if (/correo|e-?mail|mail/.test(k)) d.correo = v;
+        else if (/nota|asunto|importante/.test(k)) d.nota = v;
+        else extra.push(l);
+    });
+    if (extra.length) d.nota = [d.nota, ...extra].filter(Boolean).join(' · ');
+    return d;
+}
+
+// RUT chileno: formato 12.345.678-9 y dígito verificador
+function limpiarRut(r) { return String(r || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
+function formatearRut(r) {
+    const c = limpiarRut(r);
+    if (c.length < 2) return c;
+    const cuerpo = c.slice(0, -1), dv = c.slice(-1);
+    return cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + dv;
+}
+function rutValido(r) {
+    const c = limpiarRut(r);
+    if (!/^\d{7,8}[0-9K]$/.test(c)) return false;
+    let suma = 0, mul = 2;
+    for (let i = c.length - 2; i >= 0; i--) { suma += +c[i] * mul; mul = mul === 7 ? 2 : mul + 1; }
+    const res = 11 - (suma % 11);
+    const dv = res === 11 ? '0' : res === 10 ? 'K' : String(res);
+    return dv === c.slice(-1);
+}
+
+// Muestra los datos bancarios como filas con botón "Copiar" (página pública y vista previa)
+function htmlDatosPago(texto, conCopiar = true) {
+    const d = leerDatosPago(texto);
+    const filas = CAMPOS_BANCO.filter(([k]) => k !== 'nota' && d[k]).map(([k, l]) => `
+        <div class="flex items-center justify-between gap-2 py-1.5 border-b border-amber-200/70 last:border-0">
+            <span class="text-amber-800/80 text-xs">${l}</span>
+            <span class="flex items-center gap-1.5 min-w-0"><strong class="truncate ${k === 'numero' || k === 'rut' ? 'font-mono' : ''}">${esc(d[k])}</strong>
+            ${conCopiar && ['numero', 'rut', 'correo', 'titular'].includes(k) ? `<button type="button" class="shrink-0 w-7 h-7 rounded-lg bg-white/70 hover:bg-white border border-amber-200 text-amber-800" title="Copiar" data-copiar="${esc(d[k])}"><i class="fa-regular fa-copy text-xs pointer-events-none"></i></button>` : ''}</span>
+        </div>`).join('');
+    return (filas || '<p class="text-xs">Aún no hay datos bancarios.</p>') +
+        (d.nota ? `<p class="text-xs mt-2"><i class="fa-solid fa-circle-info mr-1"></i>${esc(d.nota)}</p>` : '') +
+        (conCopiar && filas ? `<button type="button" class="mt-2 w-full py-2 rounded-lg bg-white/70 hover:bg-white border border-amber-200 text-xs font-semibold" data-copiar="${esc(armarDatosPago(d))}"><i class="fa-regular fa-copy mr-1 pointer-events-none"></i>Copiar todos los datos</button>` : '');
+}
+document.addEventListener('click', e => {
+    const b = e.target.closest('[data-copiar]');
+    if (b) copiarTexto(b.dataset.copiar, 'Copiado');
+});

@@ -20,6 +20,12 @@
     <style>
         .tab-btn.activo { background: #234034; color: #fff; }
         .tab-btn { white-space: nowrap; flex-shrink: 0; }
+        .num-paso { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: #234034; color: #fff; font-size: .75rem; flex-shrink: 0; }
+        .paso.completo .num-paso { background: #059669; }
+        .chip-op { padding: .35rem .7rem; border-radius: 999px; border: 1px solid #d6d3d1; background: #fff; font-size: .72rem; font-weight: 600; color: #44403c; }
+        .chip-op.on { background: #234034; border-color: #234034; color: #fff; }
+        .tipo-op { padding: .55rem .8rem; border-radius: .7rem; border: 1px solid #d6d3d1; background: #fafaf9; font-size: .78rem; font-weight: 600; color: #44403c; }
+        .tipo-op.on { background: #234034; border-color: #234034; color: #fff; }
         .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .85rem; border-radius: .7rem; font-size: .75rem; font-weight: 600; transition: all .15s; }
         .btn:disabled { opacity: .5; cursor: not-allowed; }
         .btn-p { background: #2a5040; color: #fff; } .btn-p:hover { background: #1d352c; }
@@ -232,90 +238,164 @@
             </section>
 
             <!-- ========== AJUSTES ========== -->
-            <section id="tab-ajustes" class="tab hidden">
-                <form id="form-ajustes" class="space-y-4">
-                    <div class="bg-white rounded-2xl border border-stone-200 p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <h3 class="md:col-span-2 font-bold text-bosque-950"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>Contacto</h3>
+            <section id="tab-ajustes" class="tab hidden space-y-4 pb-28">
+                <!-- Lo que falta para dejar la página lista -->
+                <div id="aj-checklist" class="bg-white rounded-2xl border border-stone-200 p-5"></div>
+
+                <form id="form-ajustes" class="space-y-4" novalidate>
+                    <!-- 1. CONTACTO -->
+                    <div id="paso-contacto" class="paso bg-white rounded-2xl border border-stone-200 p-5 space-y-4 scroll-mt-32">
                         <div>
-                            <label class="etiqueta">Número de WhatsApp (con código de país)</label>
-                            <input id="aj-whatsapp" class="campo" placeholder="+56 9 1234 5678">
-                            <p class="text-[11px] text-stone-500 mt-1">Aquí llegan todas las solicitudes de reserva. <a id="aj-wa-test" target="_blank" rel="noopener" class="text-emerald-700 underline">Probar enlace</a></p>
+                            <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">1</span>¿Cómo te contactan los huéspedes?</h3>
+                            <p class="text-xs text-stone-500 mt-1 ml-8">Las solicitudes de reserva llegan a este WhatsApp.</p>
                         </div>
-                        <div>
-                            <label class="etiqueta">Correo de contacto</label>
-                            <input id="aj-email" type="email" class="campo" placeholder="reservas@...">
-                        </div>
-                        <div>
-                            <label class="etiqueta">Nombre del sitio</label>
-                            <input id="aj-nombre" class="campo" maxlength="80">
-                        </div>
-                        <div>
-                            <label class="etiqueta">Dirección</label>
-                            <input id="aj-direccion" class="campo" maxlength="300">
-                        </div>
-                        <div>
-                            <label class="etiqueta">Latitud GPS</label>
-                            <input id="aj-lat" type="number" step="0.000001" class="campo" placeholder="-41.298450">
-                        </div>
-                        <div>
-                            <label class="etiqueta">Longitud GPS</label>
-                            <input id="aj-lng" type="number" step="0.000001" class="campo" placeholder="-72.812340">
-                        </div>
-                        <div class="md:col-span-2 space-y-2">
-                            <label class="etiqueta">Ubicación exacta en el mapa</label>
-                            <div class="flex flex-wrap gap-2">
-                                <input id="mapa-buscar" class="campo !py-2 flex-1 min-w-[200px]" placeholder="Buscar un lugar (ej: Ensenada, Puerto Varas)">
-                                <button type="button" id="mapa-btn-buscar" class="btn btn-s"><i class="fa-solid fa-magnifying-glass"></i>Buscar</button>
-                                <button type="button" id="mapa-btn-yo" class="btn btn-s" title="Usa el GPS de este teléfono/computador"><i class="fa-solid fa-location-crosshairs"></i>Estoy en el lugar</button>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="etiqueta" for="aj-whatsapp"><i class="fa-brands fa-whatsapp text-emerald-600"></i> WhatsApp</label>
+                                <input id="aj-whatsapp" type="tel" inputmode="tel" class="campo" placeholder="+56 9 1234 5678">
+                                <p id="aj-wa-ayuda" class="text-[11px] mt-1 text-stone-500">Con código de país. <a id="aj-wa-test" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">Probar que abre bien</a></p>
                             </div>
-                            <div id="mapa-admin" class="h-80 rounded-xl border border-stone-200 bg-stone-100 z-0"></div>
-                            <p class="text-[11px] text-stone-500"><i class="fa-solid fa-hand-pointer mr-1"></i>Pincha en el mapa o arrastra el marcador hasta la entrada de las cabañas. Usa el botón de capas para ver la foto satelital. Luego pulsa <strong>Guardar cambios</strong>.</p>
+                            <div>
+                                <label class="etiqueta" for="aj-email"><i class="fa-regular fa-envelope"></i> Correo de contacto</label>
+                                <input id="aj-email" type="email" inputmode="email" class="campo" placeholder="reservas@gmail.com">
+                                <p id="aj-email-ayuda" class="text-[11px] mt-1 text-stone-500">Se muestra en el pie de la página.</p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="etiqueta" for="aj-nombre">Nombre de tus cabañas</label>
+                                <input id="aj-nombre" class="campo" maxlength="80" placeholder="Refugio del Llanquihue">
+                            </div>
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-2xl border border-stone-200 p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <h3 class="md:col-span-3 font-bold text-bosque-950"><i class="fa-solid fa-money-bill-transfer text-madera-600 mr-1"></i>Abono para reservar</h3>
+                    <!-- 2. UBICACIÓN -->
+                    <div id="paso-ubicacion" class="paso bg-white rounded-2xl border border-stone-200 p-5 space-y-3 scroll-mt-32">
                         <div>
-                            <label class="etiqueta">Abono (% del total)</label>
-                            <div class="flex items-center gap-2"><input id="aj-abono" type="number" min="0" max="100" step="1" class="campo" placeholder="30"><span class="font-bold">%</span></div>
-                            <p class="text-[11px] text-stone-500 mt-1">Se paga para reservar y se descuenta del total. El resto (saldo) se paga al terminar la estadía. 0 = sin abono.</p>
-                            <p id="aj-abono-ej" class="text-[11px] text-bosque-700 mt-1"></p>
-                                                    <label class="etiqueta mt-3">Plazo para subir el comprobante</label>
-                            <div class="flex items-center gap-2"><input id="aj-plazo" type="number" min="0" max="168" step="1" class="campo" placeholder="24"><span class="font-bold text-xs">horas</span></div>
-                            <p class="text-[11px] text-stone-500 mt-1">Si el cliente no sube el comprobante en ese plazo, la solicitud se anula sola y las fechas quedan libres (útil con mucha demanda). 0 = sin límite.</p>
+                            <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">2</span>¿Dónde están las cabañas?</h3>
+                            <p class="text-xs text-stone-500 mt-1 ml-8">Escribe la dirección y marca el punto exacto en el mapa (pincha o arrastra el marcador).</p>
                         </div>
-                        <div class="md:col-span-2">
-                            <label class="etiqueta">Datos para transferir el abono (los ve el huésped al reservar)</label>
-                            <textarea id="aj-datos-pago" rows="5" class="campo" placeholder="Banco: ...&#10;Tipo de cuenta: Cuenta corriente / Cuenta RUT&#10;N° de cuenta: ...&#10;Titular: ...&#10;RUT: ...&#10;Correo: ..."></textarea>
+                        <div>
+                            <label class="etiqueta" for="aj-direccion">Dirección</label>
+                            <input id="aj-direccion" class="campo" maxlength="300" placeholder="Parcela 14-B, Km 14 Ruta 225, Puerto Varas">
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <input id="mapa-buscar" class="campo !py-2 flex-1 min-w-[180px]" placeholder="Buscar un lugar (ej: Ensenada)">
+                            <button type="button" id="mapa-btn-buscar" class="btn btn-s"><i class="fa-solid fa-magnifying-glass"></i>Buscar</button>
+                            <button type="button" id="mapa-btn-yo" class="btn btn-s" title="Usa el GPS de este teléfono"><i class="fa-solid fa-location-crosshairs"></i>Estoy en el lugar</button>
+                        </div>
+                        <div id="mapa-admin" class="h-72 rounded-xl border border-stone-200 bg-stone-100 z-0"></div>
+                        <details class="text-xs">
+                            <summary class="cursor-pointer text-stone-500">Coordenadas GPS (se llenan solas con el mapa)</summary>
+                            <div class="grid grid-cols-2 gap-3 mt-2">
+                                <div><label class="etiqueta" for="aj-lat">Latitud</label><input id="aj-lat" type="number" step="0.000001" class="campo" placeholder="-41.298450"></div>
+                                <div><label class="etiqueta" for="aj-lng">Longitud</label><input id="aj-lng" type="number" step="0.000001" class="campo" placeholder="-72.812340"></div>
+                            </div>
+                        </details>
+                    </div>
+
+                    <!-- 3. ABONO Y DATOS BANCARIOS -->
+                    <div id="paso-pagos" class="paso bg-white rounded-2xl border border-stone-200 p-5 space-y-5 scroll-mt-32">
+                        <div>
+                            <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">3</span>Abono y datos para transferir</h3>
+                            <p class="text-xs text-stone-500 mt-1 ml-8">El huésped paga un abono para reservar; el resto lo paga al terminar la estadía.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="etiqueta" for="aj-abono">¿Cuánto es el abono?</label>
+                                <div class="flex items-center gap-2"><input id="aj-abono" type="number" inputmode="numeric" min="0" max="100" step="1" class="campo !w-24 text-center" placeholder="30"><span class="font-bold">% del total</span></div>
+                                <div class="flex flex-wrap gap-1.5 mt-2" data-rapido="aj-abono">
+                                    <button type="button" data-v="0" class="chip-op">Sin abono</button><button type="button" data-v="20" class="chip-op">20%</button>
+                                    <button type="button" data-v="30" class="chip-op">30%</button><button type="button" data-v="50" class="chip-op">50%</button>
+                                </div>
+                                <p id="aj-abono-ej" class="text-[11px] text-bosque-700 mt-2"></p>
+                            </div>
+                            <div>
+                                <label class="etiqueta" for="aj-plazo">Plazo para que el cliente suba el comprobante</label>
+                                <div class="flex items-center gap-2"><input id="aj-plazo" type="number" inputmode="numeric" min="0" max="168" step="1" class="campo !w-24 text-center" placeholder="24"><span class="font-bold">horas</span></div>
+                                <div class="flex flex-wrap gap-1.5 mt-2" data-rapido="aj-plazo">
+                                    <button type="button" data-v="12" class="chip-op">12 h</button><button type="button" data-v="24" class="chip-op">24 h</button>
+                                    <button type="button" data-v="48" class="chip-op">48 h</button><button type="button" data-v="0" class="chip-op">Sin límite</button>
+                                </div>
+                                <p class="text-[11px] text-stone-500 mt-2">Si no lo sube a tiempo, la solicitud se anula sola y las fechas quedan libres.</p>
+                            </div>
+                        </div>
+
+                        <div id="banco-box" class="rounded-2xl border-2 border-dashed border-stone-200 p-4 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="font-bold text-sm text-stone-900"><i class="fa-solid fa-building-columns text-madera-600 mr-1"></i>Tu cuenta bancaria</p>
+                                <span id="banco-estado" class="chip"></span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="etiqueta" for="bco-banco">Banco</label>
+                                    <select id="bco-banco" class="campo"></select>
+                                    <input id="bco-banco-otro" class="campo mt-2 hidden" maxlength="60" placeholder="Nombre del banco">
+                                </div>
+                                <div>
+                                    <label class="etiqueta">Tipo de cuenta</label>
+                                    <div id="bco-tipo" class="flex flex-wrap gap-1.5"></div>
+                                </div>
+                                <div>
+                                    <label class="etiqueta" for="bco-numero">Número de cuenta</label>
+                                    <input id="bco-numero" inputmode="numeric" class="campo font-mono" maxlength="30" placeholder="Solo números">
+                                </div>
+                                <div>
+                                    <label class="etiqueta" for="bco-rut">RUT del titular</label>
+                                    <input id="bco-rut" class="campo font-mono" maxlength="12" placeholder="12.345.678-9" autocomplete="off">
+                                    <p id="bco-rut-ayuda" class="text-[11px] mt-1"></p>
+                                </div>
+                                <div>
+                                    <label class="etiqueta" for="bco-titular">Nombre del titular</label>
+                                    <input id="bco-titular" class="campo" maxlength="80" placeholder="Nombre y apellido">
+                                </div>
+                                <div>
+                                    <label class="etiqueta" for="bco-correo">Correo para el aviso de transferencia</label>
+                                    <input id="bco-correo" type="email" inputmode="email" class="campo" maxlength="120" placeholder="(opcional)">
+                                    <button type="button" id="bco-correo-copiar" class="text-[11px] text-bosque-700 underline mt-1">Usar mi correo de contacto</button>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="etiqueta" for="bco-nota">Nota para el huésped <span class="normal-case font-normal">(opcional)</span></label>
+                                    <input id="bco-nota" class="campo" maxlength="160" placeholder="Ej: En el asunto escribe tu código de reserva">
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5"><i class="fa-regular fa-eye mr-1"></i>Así lo verá el huésped</p>
+                                <div id="bco-vista" class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900"></div>
+                            </div>
+                            <textarea id="aj-datos-pago" class="hidden" aria-hidden="true"></textarea>
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-scale-balanced text-madera-600 mr-1"></i>Política de uso y contrato de reserva</h3>
-                            <span id="aj-version" class="text-[11px] text-stone-500"></span>
-                        </div>
-                        <p class="text-xs text-stone-500">
-                            Usa <code>## Título</code> para los subtítulos y deja una línea en blanco entre párrafos.
-                            Puedes escribir <code>{nombre_sitio}</code>, <code>{whatsapp}</code> y <code>{email}</code> y se reemplazan solos.
-                            Cada reserva guarda una copia del texto que el huésped aceptó. <strong>Te recomendamos revisar estos textos con un abogado.</strong>
-                        </p>
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <!-- 4. POLÍTICA Y CONTRATO -->
+                    <div id="paso-textos" class="paso bg-white rounded-2xl border border-stone-200 p-5 space-y-3 scroll-mt-32">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
                             <div>
-                                <div class="flex justify-between items-center mb-1"><label class="etiqueta !mb-0">Política de uso de la página</label><button type="button" class="text-[11px] text-bosque-700 underline" data-preview="aj-politica">Vista previa</button></div>
-                                <textarea id="aj-politica" rows="16" class="campo font-mono !text-xs"></textarea>
+                                <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">4</span>Política de uso y contrato de reserva</h3>
+                                <p class="text-xs text-stone-500 mt-1 ml-8">Ya vienen escritos (incluida la regla de cancelación de 24 h). Solo cámbialos si lo necesitas. <span id="aj-version"></span></p>
                             </div>
-                            <div>
-                                <div class="flex justify-between items-center mb-1"><label class="etiqueta !mb-0">Contrato de reserva</label><button type="button" class="text-[11px] text-bosque-700 underline" data-preview="aj-contrato">Vista previa</button></div>
-                                <textarea id="aj-contrato" rows="16" class="campo font-mono !text-xs"></textarea>
+                            <div class="flex gap-2 ml-8 sm:ml-0">
+                                <button type="button" class="btn btn-s" data-preview="aj-politica"><i class="fa-regular fa-eye"></i>Ver política</button>
+                                <button type="button" class="btn btn-s" data-preview="aj-contrato"><i class="fa-regular fa-eye"></i>Ver contrato</button>
                             </div>
                         </div>
+                        <details class="group">
+                            <summary class="cursor-pointer text-sm font-semibold text-bosque-700"><i class="fa-solid fa-pen mr-1"></i>Editar los textos</summary>
+                            <p class="text-xs text-stone-500 my-3">
+                                Escribe <code>## Título</code> para un subtítulo y deja una línea en blanco entre párrafos.
+                                <code>{nombre_sitio}</code>, <code>{whatsapp}</code>, <code>{email}</code> y <code>{plazo_abono}</code> se reemplazan solos.
+                                Cada reserva guarda una copia del texto que el huésped aceptó. <strong>Conviene revisarlos con un abogado.</strong>
+                            </p>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                <div><label class="etiqueta" for="aj-politica">Política de uso de la página</label><textarea id="aj-politica" rows="14" class="campo font-mono !text-xs"></textarea></div>
+                                <div><label class="etiqueta" for="aj-contrato">Contrato de reserva</label><textarea id="aj-contrato" rows="14" class="campo font-mono !text-xs"></textarea></div>
+                            </div>
+                        </details>
                     </div>
-                    <div class="flex justify-end"><button type="submit" class="btn btn-p !py-3 !px-6"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button></div>
                 </form>
-                <div class="bg-white rounded-2xl border border-stone-200 p-5 mt-4 space-y-3">
+
+                <div id="paso-correo" class="paso bg-white rounded-2xl border border-stone-200 p-5 space-y-3 scroll-mt-32">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="font-bold text-bosque-950"><i class="fa-regular fa-envelope text-madera-600 mr-1"></i>Correo automático al cliente (comprobante de reserva)</h3>
+                        <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">5</span>Correo automático al cliente <span class="font-normal text-xs text-stone-500">(opcional)</span></h3>
                         <span id="correo-estado" class="chip"></span>
                     </div>
                     <p class="text-xs text-stone-600">Al <strong>confirmar</strong> una reserva se le envía al cliente un correo con el comprobante y el abono recibido.
@@ -334,13 +414,21 @@
                     <details class="text-xs"><summary class="cursor-pointer text-stone-500">Ver el código</summary><pre id="correo-codigo" class="mt-2 p-3 bg-stone-900 text-stone-100 rounded-xl overflow-x-auto text-[11px]"></pre></details>
                 </div>
 
-                <div class="bg-white rounded-2xl border border-stone-200 p-5 mt-4 flex flex-wrap items-end gap-3">
+                <div id="paso-clave" class="paso bg-white rounded-2xl border border-stone-200 p-5 flex flex-wrap items-end gap-3 scroll-mt-32">
                     <div>
-                        <h3 class="font-bold text-bosque-950"><i class="fa-solid fa-key text-madera-600 mr-1"></i>Cambiar mi clave de acceso</h3>
+                        <h3 class="font-bold text-bosque-950 flex items-center gap-2"><span class="num-paso">6</span>Cambiar mi clave de acceso</h3>
                         <p class="text-xs text-stone-500">6 números.</p>
                     </div>
                     <input id="nueva-clave" type="password" inputmode="numeric" maxlength="6" class="campo !w-40 text-center font-mono tracking-[.4em]" placeholder="••••••">
                     <button type="button" id="btn-cambiar-clave" class="btn btn-p !py-3"><i class="fa-solid fa-key"></i>Cambiar clave</button>
+                </div>
+
+                <!-- Barra para guardar (siempre visible en esta pestaña) -->
+                <div id="aj-barra" class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-stone-200 shadow-[0_-4px_16px_rgba(0,0,0,.06)]">
+                    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+                        <p id="aj-sucio" class="text-xs text-stone-500"><i class="fa-regular fa-circle-check text-emerald-600 mr-1"></i>Todo guardado</p>
+                        <button type="submit" form="form-ajustes" class="btn btn-p !py-3 !px-6 !text-sm"><i class="fa-solid fa-floppy-disk"></i>Guardar cambios</button>
+                    </div>
                 </div>
             </section>
 

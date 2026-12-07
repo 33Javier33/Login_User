@@ -599,7 +599,7 @@ function mostrarConfirmacion(b) {
     const plazo = Number(aj.plazo_abono_horas) || 0;
     document.getElementById('modal-plazo').textContent = plazo
         ? `⏱ Tienes ${plazo} horas para subir el comprobante. Si no llega, la solicitud se anula sola y las fechas se liberan.` : '';
-    document.getElementById('modal-pago-datos').textContent = datosPago;
+    document.getElementById('modal-pago-datos').innerHTML = datosPago ? htmlDatosPago(datosPago) : 'Te enviaremos los datos para transferir por WhatsApp.';
 
     ultimoResumen = `Hola! Envié una solicitud de reserva en ${nombreSitio}:
 - Código: ${b.codigo}

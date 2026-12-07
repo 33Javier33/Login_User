@@ -898,6 +898,8 @@ $('enl-lista').addEventListener('click', async ev => {
 // CONTACTO Y TEXTOS
 // ============================================================
 function renderAjustes() {
+    // Si estás escribiendo algo sin guardar, no se te borra al llegar datos nuevos
+    if (typeof ajSucio !== 'undefined' && ajSucio) { renderChecklist(true); return; }
     const a = A.ajustes || {};
     $('aj-whatsapp').value = a.whatsapp ? '+' + soloDigitos(a.whatsapp) : '';
     $('aj-email').value = a.email || '';
@@ -911,12 +913,208 @@ function renderAjustes() {
     $('aj-abono').value = a.abono_pct ?? 30;
     $('aj-plazo').value = a.plazo_abono_horas ?? 24;
     $('aj-datos-pago').value = a.datos_pago || '';
+    cargarBanco(a.datos_pago || '');
+    pintarRapidos();
     ejemploAbono();
     renderCorreo();
-    $('aj-version').textContent = a.textos_actualizados ? 'Textos vigentes desde ' + new Date(a.textos_actualizados).toLocaleString('es-CL') : '';
+    $('aj-version').textContent = a.textos_actualizados ? '(Vigentes desde el ' + new Date(a.textos_actualizados).toLocaleDateString('es-CL') + '.)' : '';
     actualizarWaTest();
+    validarContacto();
+    renderChecklist();
 }
+
+// ============================================================
+// CONTACTO Y TEXTOS: más fácil de completar
+// ============================================================
+const $v = id => ($(id).value || '').trim();
+
+// ---- Cuenta bancaria con campos separados
+function initBanco() {
+    $('bco-banco').innerHTML = '<option value="">Elige tu banco…</option>' + BANCOS_CL.map(b => `<option>${esc(b)}</option>`).join('') + '<option value="__otro">Otro banco…</option>';
+    $('bco-tipo').innerHTML = TIPOS_CUENTA.map(t => `<button type="button" class="tipo-op" data-tipo="${esc(t)}">${esc(t)}</button>`).join('');
+    $('bco-tipo').addEventListener('click', e => {
+        const b = e.target.closest('[data-tipo]'); if (!b) return;
+        $('bco-tipo').dataset.valor = b.dataset.tipo;
+        pintarTipo(); sincronizarBanco(); marcarSucio();
+    });
+    $('bco-banco').addEventListener('change', () => {
+        $('bco-banco-otro').classList.toggle('hidden', $('bco-banco').value !== '__otro');
+        if ($('bco-banco').value === '__otro') $('bco-banco-otro').focus();
+        // Cuenta RUT solo existe en BancoEstado: sugerirla
+        if ($('bco-banco').value === 'BancoEstado' && !$('bco-tipo').dataset.valor) { $('bco-tipo').dataset.valor = 'Cuenta RUT'; pintarTipo(); }
+        sincronizarBanco();
+    });
+    $('bco-numero').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^0-9-]/g, ''); });
+    $('bco-rut').addEventListener('input', e => {
+        const ini = e.target.value;
+        const f = formatearRut(ini);
+        if (f !== ini) e.target.value = f;
+        validarRut();
+    });
+    $('bco-rut').addEventListener('blur', validarRut);
+    $('bco-correo-copiar').addEventListener('click', () => { $('bco-correo').value = $v('aj-email'); sincronizarBanco(); marcarSucio(); });
+    ['bco-banco-otro', 'bco-numero', 'bco-rut', 'bco-titular', 'bco-correo', 'bco-nota'].forEach(id => $(id).addEventListener('input', sincronizarBanco));
+}
+function pintarTipo() {
+    const v = $('bco-tipo').dataset.valor || '';
+    $('bco-tipo').querySelectorAll('[data-tipo]').forEach(b => b.classList.toggle('on', b.dataset.tipo === v));
+}
+function bancoElegido() { return $('bco-banco').value === '__otro' ? $v('bco-banco-otro') : $('bco-banco').value; }
+function datosBanco() {
+    return { banco: bancoElegido(), tipo: $('bco-tipo').dataset.valor || '', numero: $v('bco-numero'), titular: $v('bco-titular'),
+             rut: $v('bco-rut'), correo: $v('bco-correo'), nota: $v('bco-nota') };
+}
+function camposBancoFaltantes() {
+    const d = datosBanco(), f = [];
+    if (!d.banco) f.push('banco'); if (!d.tipo) f.push('tipo de cuenta'); if (!d.numero) f.push('número de cuenta');
+    if (!d.titular) f.push('titular'); if (!d.rut) f.push('RUT');
+    return f;
+}
+function cargarBanco(texto) {
+    const d = leerDatosPago(texto);
+    const conocido = BANCOS_CL.find(b => b.toLowerCase().replace(/\s/g, '') === d.banco.toLowerCase().replace(/\s/g, ''));
+    $('bco-banco').value = conocido || (d.banco ? '__otro' : '');
+    $('bco-banco-otro').value = conocido ? '' : d.banco;
+    $('bco-banco-otro').classList.toggle('hidden', $('bco-banco').value !== '__otro');
+    const tipo = TIPOS_CUENTA.find(t => t.toLowerCase() === d.tipo.toLowerCase()) || d.tipo;
+    $('bco-tipo').dataset.valor = tipo;
+    pintarTipo();
+    $('bco-numero').value = d.numero; $('bco-titular').value = d.titular;
+    $('bco-rut').value = d.rut ? formatearRut(d.rut) : ''; $('bco-correo').value = d.correo; $('bco-nota').value = d.nota;
+    validarRut();
+    sincronizarBanco(true);
+}
+function validarRut() {
+    const r = $v('bco-rut'), ay = $('bco-rut-ayuda');
+    if (!r) { ay.textContent = ''; return; }
+    const ok = rutValido(r);
+    ay.className = 'text-[11px] mt-1 font-semibold ' + (ok ? 'text-emerald-700' : 'text-red-700');
+    ay.innerHTML = ok ? '<i class="fa-solid fa-check"></i> RUT válido' : (limpiarRut(r).length < 8 ? 'Sigue escribiendo…' : '<i class="fa-solid fa-xmark"></i> Revisa el RUT (el dígito verificador no calza)');
+}
+function sincronizarBanco(sinMarcar) {
+    const d = datosBanco();
+    const texto = armarDatosPago(d);
+    $('aj-datos-pago').value = texto;
+    $('bco-vista').innerHTML = `<p class="font-bold mb-1"><i class="fa-solid fa-money-bill-transfer mr-1"></i>Para confirmar tu reserva, transfiere el abono a:</p>` + htmlDatosPago(texto, false);
+    const falta = camposBancoFaltantes();
+    const conAbono = (parseInt($('aj-abono').value, 10) || 0) > 0;
+    const est = $('banco-estado');
+    est.className = 'chip ' + (!falta.length ? 'est-confirmada' : conAbono ? 'est-pendiente' : 'bg-stone-100 text-stone-500');
+    est.textContent = !falta.length ? '✓ Completa' : conAbono ? `Falta: ${falta.join(', ')}` : 'No se usa (sin abono)';
+    $('banco-box').className = 'rounded-2xl border-2 p-4 space-y-4 ' + (!falta.length ? 'border-emerald-200 bg-emerald-50/30' : conAbono ? 'border-amber-300 border-dashed' : 'border-stone-200 border-dashed opacity-70');
+    if (!sinMarcar) renderChecklist(true);
+}
+
+// ---- Botones rápidos (30%, 24 h…)
+function pintarRapidos() {
+    document.querySelectorAll('[data-rapido]').forEach(g => {
+        const v = $(g.dataset.rapido).value;
+        g.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === String(parseInt(v, 10))));
+    });
+}
+document.querySelectorAll('[data-rapido]').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    const inp = $(g.dataset.rapido);
+    inp.value = b.dataset.v;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+}));
+['aj-abono', 'aj-plazo'].forEach(id => $(id).addEventListener('input', () => { pintarRapidos(); sincronizarBanco(); }));
+
+// ---- Avisos al escribir
+function validarContacto() {
+    const wa = soloDigitos($('aj-whatsapp').value), ay = $('aj-wa-ayuda');
+    const okWa = wa.length >= 10 && wa.length <= 15;
+    ay.className = 'text-[11px] mt-1 ' + (!wa ? 'text-stone-500' : okWa ? 'text-emerald-700' : 'text-red-700');
+    if (!wa) ay.innerHTML = 'Con código de país, ej: +56 9 1234 5678.';
+    else if (!okWa) ay.innerHTML = '<i class="fa-solid fa-xmark"></i> Falta el código de país o hay dígitos de más (ej: +56 9 1234 5678).';
+    else ay.innerHTML = `<i class="fa-solid fa-check"></i> Correcto: +${wa}. <a href="${esc(linkWhatsApp(wa, 'Prueba desde el panel de cabañas'))}" target="_blank" rel="noopener" class="underline font-semibold">Probar que abre bien</a>`;
+    const em = $v('aj-email'), ae = $('aj-email-ayuda');
+    const okEm = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em);
+    ae.className = 'text-[11px] mt-1 ' + (!em ? 'text-stone-500' : okEm ? 'text-emerald-700' : 'text-red-700');
+    ae.innerHTML = !em ? 'Se muestra en el pie de la página.' : okEm ? '<i class="fa-solid fa-check"></i> Correcto.' : '<i class="fa-solid fa-xmark"></i> Revisa el correo (falta @ o el dominio).';
+}
+['aj-whatsapp', 'aj-email'].forEach(id => $(id).addEventListener('input', validarContacto));
+
+// ---- Cambios sin guardar
+let ajSucio = false;
+function marcarSucio() {
+    if (ajSucio) return;
+    ajSucio = true;
+    $('aj-sucio').className = 'text-xs font-semibold text-amber-700';
+    $('aj-sucio').innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1"></i>Tienes cambios sin guardar';
+}
+function marcarGuardado() {
+    ajSucio = false;
+    $('aj-sucio').className = 'text-xs text-stone-500';
+    $('aj-sucio').innerHTML = '<i class="fa-regular fa-circle-check text-emerald-600 mr-1"></i>Todo guardado';
+}
+$('form-ajustes').addEventListener('input', marcarSucio);
+$('form-ajustes').addEventListener('change', marcarSucio);
+window.addEventListener('beforeunload', e => { if (ajSucio) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---- Ir a un paso (y al campo que falta)
+function irAPaso(paso, campo) {
+    if (A.tab !== 'ajustes') cambiarTab('ajustes');
+    setTimeout(() => {
+        const el = $(paso);
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('ring-2', 'ring-madera-400');
+        setTimeout(() => el.classList.remove('ring-2', 'ring-madera-400'), 1800);
+        const f = campo ? $(campo) : [...el.querySelectorAll('input:not([type=hidden]):not(.hidden), select')].find(x => !x.value);
+        if (f) setTimeout(() => f.focus({ preventScroll: true }), 500);
+    }, 50);
+}
+
+// ---- Lista de lo que falta
+function renderChecklist(desdeFormulario) {
+    if (!$('aj-checklist')) return;
+    // con lo escrito en pantalla (aunque no esté guardado) o lo guardado
+    const usaForm = desdeFormulario || ajSucio;
+    const a = A.ajustes || {};
+    const wa = usaForm ? soloDigitos($('aj-whatsapp').value) : soloDigitos(a.whatsapp);
+    const email = usaForm ? $v('aj-email') : (a.email || '');
+    const dir = usaForm ? $v('aj-direccion') : (a.direccion || '');
+    const lat = usaForm ? $v('aj-lat') : a.gps_lat;
+    const abono = usaForm ? (parseInt($('aj-abono').value, 10) || 0) : (a.abono_pct || 0);
+    const bancoOk = !camposBancoFaltantes().length;
+    const fotosEjemplo = A.cabanas.filter(c => c.activa && c.fotos.some(f => /unsplash\.com/.test(f.url || '')));
+    const notif = PWA.estado() === 'permitido' && localStorage.getItem('cab-notif-endpoint');
+    const items = [
+        { ok: wa.length >= 10, txt: 'Número de WhatsApp', ir: () => irAPaso('paso-contacto', 'aj-whatsapp') },
+        { ok: /@/.test(email), txt: 'Correo de contacto', ir: () => irAPaso('paso-contacto', 'aj-email') },
+        { ok: !!dir, txt: 'Dirección', ir: () => irAPaso('paso-ubicacion', 'aj-direccion') },
+        { ok: lat !== '' && lat != null, txt: 'Punto exacto en el mapa', ir: () => irAPaso('paso-ubicacion') },
+        { ok: !abono || bancoOk, txt: abono ? 'Datos de tu cuenta bancaria (para el abono)' : 'Datos bancarios (no hacen falta sin abono)', ir: () => irAPaso('paso-pagos') },
+        { ok: !fotosEjemplo.length, txt: fotosEjemplo.length ? `Fotos reales en ${fotosEjemplo.length} cabaña(s) (todavía tienen fotos de ejemplo)` : 'Fotos reales de las cabañas', ir: () => cambiarTab('cabanas') },
+        { ok: !!notif, txt: 'Notificaciones activas en este dispositivo', ir: () => dialogoNotificaciones(), opcional: true },
+        { ok: correoListo(), txt: 'Correo automático al cliente', ir: () => irAPaso('paso-correo'), opcional: true }
+    ];
+    const req = items.filter(i => !i.opcional), hechos = req.filter(i => i.ok).length;
+    const pct = Math.round(hechos * 100 / req.length);
+    const listo = hechos === req.length;
+    $('aj-checklist').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="font-bold text-bosque-950">${listo ? '<i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>¡Tu página está lista!' : '<i class="fa-solid fa-list-check text-madera-600 mr-1"></i>Lo que falta para dejar tu página lista'}</h3>
+            <span class="text-sm font-semibold text-stone-700">${hechos} de ${req.length}</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-stone-100 overflow-hidden mb-3"><div class="h-full rounded-full transition-all" style="width:${pct}%;background:${listo ? '#059669' : '#b2713c'}"></div></div>
+        <ul class="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+            ${items.map((it, i) => `<li class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 ${it.ok ? 'bg-emerald-50/60' : it.opcional ? 'bg-stone-50' : 'bg-amber-50'}">
+                <span class="text-sm ${it.ok ? 'text-emerald-800' : 'text-stone-800'}"><i class="fa-solid ${it.ok ? 'fa-circle-check text-emerald-600' : it.opcional ? 'fa-circle text-stone-300' : 'fa-circle-exclamation text-amber-600'} mr-1.5"></i>${esc(it.txt)}${it.opcional && !it.ok ? ' <span class="text-[11px] text-stone-400">(recomendado)</span>' : ''}</span>
+                ${it.ok ? '' : `<button type="button" class="btn ${it.opcional ? 'btn-s' : 'btn-p'} !py-1 !px-2.5 shrink-0" data-chk="${i}">Completar</button>`}
+            </li>`).join('')}
+        </ul>`;
+    $('aj-checklist').querySelectorAll('[data-chk]').forEach(b => b.addEventListener('click', () => items[+b.dataset.chk].ir()));
+    // marcar los pasos completos
+    $('paso-contacto').classList.toggle('completo', wa.length >= 10 && /@/.test(email));
+    $('paso-ubicacion').classList.toggle('completo', !!dir && lat !== '' && lat != null);
+    $('paso-pagos').classList.toggle('completo', !abono || bancoOk);
+    $('paso-correo').classList.toggle('completo', correoListo());
+}
+['aj-whatsapp', 'aj-email', 'aj-direccion', 'aj-lat', 'aj-lng'].forEach(id => $(id).addEventListener('input', () => renderChecklist(true)));
+initBanco();
 function actualizarWaTest() {
+    if (!$('aj-wa-test')) return;     // el aviso de validación ya trae su propio enlace
     const l = linkWhatsApp($('aj-whatsapp').value, 'Prueba desde el panel de cabañas');
     $('aj-wa-test').href = l || '#';
     $('aj-wa-test').classList.toggle('hidden', !l);
@@ -930,7 +1128,8 @@ document.querySelectorAll('[data-preview]').forEach(b => b.addEventListener('cli
 
 $('form-ajustes').addEventListener('submit', e => {
     e.preventDefault();
-    guardando(e.target.querySelector('button[type=submit]'), async () => {
+    guardando(document.querySelector('#aj-barra button[type=submit]'), async () => {
+    sincronizarBanco();
     const wa = soloDigitos($('aj-whatsapp').value);
     if (wa && (wa.length < 10 || wa.length > 15)) return showToast('El WhatsApp debe incluir código de país, ej: +56 9 1234 5678', 'warning');
     if (!wa && !confirm('No hay número de WhatsApp: los huéspedes no podrán enviarte su solicitud por ese medio. ¿Guardar igual?')) return;
@@ -943,12 +1142,16 @@ $('form-ajustes').addEventListener('submit', e => {
         datos_pago: $('aj-datos-pago').value.replace(/\r/g, '').trim(),
         plazo_abono_horas: Math.min(Math.max(parseInt($('aj-plazo').value, 10) || 0, 0), 168)
     };
-    if (d.abono_pct && !d.datos_pago && !confirm('Pediste un abono pero no pusiste los datos para transferir. ¿Guardar igual?')) return;
+    if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { irAPaso('paso-contacto', 'aj-email'); return showToast('Revisa el correo de contacto.', 'warning'); }
+    const falta = d.abono_pct ? camposBancoFaltantes() : [];
+    if (falta.length && !confirm(`Pediste un abono del ${d.abono_pct}% pero faltan datos de tu cuenta: ${falta.join(', ')}.\n\nSin ellos el huésped no sabrá dónde transferir. ¿Guardar igual?`)) { irAPaso('paso-pagos'); return; }
+    const rut = $('bco-rut').value.trim();
+    if (rut && !rutValido(rut) && !confirm('El RUT del titular no parece válido (dígito verificador). ¿Guardar igual?')) { irAPaso('paso-pagos', 'bco-rut'); return; }
     const textosCambian = A.ajustes && (d.politica_uso !== (A.ajustes.politica_uso || '') || d.contrato_reserva !== (A.ajustes.contrato_reserva || ''));
     if (textosCambian && !confirm('Cambiaste la política o el contrato. Las reservas nuevas se harán con el texto nuevo (las anteriores conservan el que aceptaron). ¿Continuar?')) return;
     const { data, error } = await cabDb.from('cab_ajustes').upsert(d).select().single();
     if (error) return showToast(/abono_pct|datos_pago/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error), 'error');
-    A.ajustes = data; renderAjustes(); avisarPaginas(); showToast('Ajustes guardados. La página ya muestra los cambios.');
+    A.ajustes = data; marcarGuardado(); renderAjustes(); avisarPaginas(); showToast('Ajustes guardados. La página ya muestra los cambios.');
         return true;
     });
 });
@@ -1192,6 +1395,7 @@ function coordsForm() {
 function fijarCoords(lat, lng) {
     $('aj-lat').value = lat.toFixed(6);
     $('aj-lng').value = lng.toFixed(6);
+    marcarSucio(); renderChecklist(true);
     moverMarcador(false);
 }
 function moverMarcador(centrar) {
@@ -1669,6 +1873,7 @@ function pintarBotonNotif() {
     const activo = est === 'permitido' && localStorage.getItem('cab-notif-endpoint');
     $('notif-punto').className = 'w-2 h-2 rounded-full ' + (activo ? 'bg-emerald-400' : est === 'bloqueado' ? 'bg-red-500' : 'bg-amber-400');
     $('notif-txt').textContent = activo ? 'Notificaciones activas' : 'Activar notificaciones';
+    if (A.ajustes) renderChecklist();
 }
 
 async function dialogoNotificaciones() {
