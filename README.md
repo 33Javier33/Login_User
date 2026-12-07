@@ -103,6 +103,17 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   llegan y cuántos visitantes reservaron. No cuenta al admin ni el editor.
 - **Prueba de concurrencia**: ver `pruebas/concurrencia/` (pgbench, 90
   personas a la vez; 0 choques de fechas, 0 deadlocks).
+- **Seguridad (anti-abuso)**:
+  - Límite de peticiones por conexión (IP que informa Supabase, tabla
+    `cab_limites`): 4 solicitudes de reserva por hora y 10 por día; 12
+    búsquedas por código cada 15 min (cancelar, ver datos, subir
+    comprobante, avisos); 40 cambios de fechas cada 10 min y máximo 2
+    fechas apartadas a la vez; 3 comentarios al día; 60 visitas cada 10 min.
+  - Los datos bancarios ya no son públicos (`cab_privado.datos_pago`): el
+    huésped los recibe solo al enviar su solicitud, después de revisar y
+    confirmar sus datos, o con su código + teléfono.
+  - Comprobantes: solo se pueden subir a la carpeta de una reserva real, 5
+    archivos como máximo. Comentarios solo por función con límite.
 - **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
   eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
   muestra todos sus datos; pinchar un día libre crea una reserva ese día.

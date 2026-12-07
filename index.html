@@ -328,6 +328,7 @@
                             <button type="submit" id="abono-enviar" class="px-4 py-3 rounded-xl bg-madera-500 hover:bg-madera-600 disabled:opacity-60 text-white font-bold text-sm whitespace-nowrap"><i class="fa-solid fa-upload mr-1"></i><span data-t="abono_sub_btn">Enviar comprobante</span></button>
                         </div>
                         <div class="flex gap-2">
+                            <button type="button" id="mi-pago" class="flex-1 px-3 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs"><i class="fa-solid fa-building-columns mr-1"></i><span data-t="mi_res_pago">Datos para transferir</span></button>
                             <button type="button" id="mi-avisos" class="flex-1 px-3 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs"><i class="fa-regular fa-bell mr-1"></i><span data-t="mi_res_avisos">Recibir avisos</span></button>
                             <button type="button" id="mi-cancelar" class="flex-1 px-3 py-3 rounded-xl bg-red-600/90 hover:bg-red-700 text-white font-semibold text-xs"><i class="fa-solid fa-ban mr-1"></i><span data-t="mi_res_cancelar">Cancelar reserva</span></button>
                         </div>
@@ -548,6 +549,31 @@
                 <span id="legal-version" class="text-[11px] text-stone-400"></span>
                 <button data-t="x_leido_aceptar_89ca" type="button" onclick="aceptarLegal()" class="px-4 py-2 rounded-xl bg-bosque-800 hover:bg-bosque-900 text-white text-xs font-semibold">Leído, aceptar</button>
             </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL REVISA TUS DATOS (antes de enviar) ==================== -->
+    <div id="revisar-modal" data-tg="Ventana revisa tus datos" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative fade-in my-8">
+            <button type="button" onclick="cerrarModal('revisar-modal')" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="font-serif text-xl font-bold text-bosque-950"><span data-t="rev_titulo">Revisa tus datos</span></h3>
+            <p class="text-xs text-stone-500 mt-1 mb-4"><span data-t="rev_texto">Confirma que todo esté correcto. Con estos datos te contactaremos y te enviaremos la confirmación.</span></p>
+            <div id="revisar-cuerpo" class="bg-stone-50 rounded-2xl p-4 border border-stone-200 space-y-1.5 text-sm text-stone-700"></div>
+            <p id="revisar-abono" class="hidden mt-3 text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></p>
+            <div class="flex flex-col sm:flex-row gap-2 mt-5">
+                <button type="button" onclick="cerrarModal('revisar-modal')" class="flex-1 py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm"><i class="fa-solid fa-pen mr-1"></i><span data-t="rev_corregir">Corregir</span></button>
+                <button type="button" id="revisar-enviar" class="flex-1 py-3 rounded-xl bg-bosque-800 hover:bg-bosque-900 disabled:opacity-60 text-white font-bold text-sm"><i class="fa-solid fa-check mr-1"></i><span data-t="rev_enviar">Sí, están correctos</span></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL DATOS PARA TRANSFERIR (desde "Gestiona tu reserva") ==================== -->
+    <div id="pago-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative fade-in">
+            <button type="button" onclick="cerrarModal('pago-modal')" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="font-serif text-xl font-bold text-bosque-950 mb-3">Datos para transferir el abono</h3>
+            <div id="pago-cuerpo" class="bg-amber-50 rounded-2xl p-4 border border-amber-200 text-sm text-amber-900"></div>
+            <p class="text-xs text-stone-500 mt-3">Después de transferir, sube el comprobante en "Gestiona tu reserva".</p>
         </div>
     </div>
 

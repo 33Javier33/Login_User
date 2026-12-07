@@ -218,7 +218,7 @@ drop policy if exists cab_resenas_leer     on public.cab_resenas;
 drop policy if exists cab_resenas_enviar   on public.cab_resenas;
 drop policy if exists cab_resenas_admin    on public.cab_resenas;
 create policy cab_resenas_leer   on public.cab_resenas for select to anon, authenticated using (aprobada or public.cab_es_admin());
-create policy cab_resenas_enviar on public.cab_resenas for insert to anon, authenticated with check (aprobada = false);
+-- (el público ya no inserta directo: usa cab_enviar_resena, que tiene límite)
 create policy cab_resenas_admin  on public.cab_resenas for all    to authenticated
     using (public.cab_es_admin()) with check (public.cab_es_admin());
 
@@ -227,6 +227,56 @@ create policy cab_resenas_admin  on public.cab_resenas for all    to authenticat
 -- ═══════════════════════════════════════════════════════════════════════
 
 -- Fechas ocupadas (sin datos personales)
+-- ═══════════════════════════════════════════════════════════════════════
+-- SEGURIDAD: LÍMITE DE PETICIONES POR CONEXIÓN (anti-abuso / ataques)
+-- Cuenta cuántas veces cada conexión (IP que informa Supabase) usa cada acción
+-- en una ventana de tiempo. Al pasarse, la acción se rechaza con un mensaje.
+-- ═══════════════════════════════════════════════════════════════════════
+create table if not exists public.cab_limites (
+    clave   text not null,
+    ventana timestamptz not null,
+    cuenta  int not null default 0,
+    primary key (clave, ventana)
+);
+alter table public.cab_limites enable row level security;   -- sin políticas: solo por funciones
+
+create or replace function public.cab_ip()
+returns text language sql stable as $$
+    select coalesce(
+        nullif(btrim(split_part(coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1)), ''),
+        nullif(current_setting('request.headers', true)::json ->> 'x-real-ip', ''),
+        'sin-ip');
+$$;
+
+-- true si todavía está dentro del límite (y lo cuenta); false si se pasó
+create or replace function public.cab_dentro_limite(p_accion text, p_max int, p_minutos int)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+    v_ventana timestamptz := to_timestamp(floor(extract(epoch from now()) / (p_minutos * 60)) * (p_minutos * 60));
+    v_cuenta int;
+begin
+    -- Sin IP conocida no se limita (si no, todos compartirían el mismo contador)
+    if public.cab_ip() = 'sin-ip' then return true; end if;
+    insert into public.cab_limites as l (clave, ventana, cuenta)
+    values (p_accion || '|' || public.cab_ip(), v_ventana, 1)
+    on conflict (clave, ventana) do update set cuenta = l.cuenta + 1
+    returning cuenta into v_cuenta;
+    if random() < 0.01 then delete from public.cab_limites where ventana < now() - interval '2 days'; end if;
+    return v_cuenta <= p_max;
+end;
+$$;
+revoke all on function public.cab_dentro_limite(text, int, int) from public, anon, authenticated;
+
+create or replace function public.cab_limitar(p_accion text, p_max int, p_minutos int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+    if not public.cab_dentro_limite(p_accion, p_max, p_minutos) then
+        raise exception 'Demasiados intentos desde tu conexión. Espera unos minutos y vuelve a intentar.' using errcode = 'P0429';
+    end if;
+end;
+$$;
+revoke all on function public.cab_limitar(text, int, int) from public, anon, authenticated;
+
 -- ═══════════════════════════════════════════════════════════════════════
 -- MUCHA DEMANDA: varias personas eligiendo las mismas fechas a la vez
 --  1) Quien elige primero unas fechas se las "aparta" 10 minutos mientras
@@ -243,6 +293,7 @@ create table if not exists public.cab_retenciones (
     checkout   date not null,
     expira     timestamptz not null
 );
+alter table public.cab_retenciones add column if not exists ip text not null default '';
 alter table public.cab_retenciones enable row level security;   -- sin políticas: solo por funciones
 create index if not exists cab_retenciones_cab on public.cab_retenciones (cabana_id, checkin, checkout);
 
@@ -302,6 +353,12 @@ begin
         delete from public.cab_retenciones where sesion = p_sesion;
         return query select true, ''::text, null::timestamptz; return;
     end if;
+    -- Seguridad: máx. 40 cambios cada 10 min y 2 apartados a la vez por conexión
+    if not public.cab_dentro_limite('apartar', 40, 10)
+       or (public.cab_ip() <> 'sin-ip' and (select count(*) from public.cab_retenciones h
+            where h.ip = public.cab_ip() and h.sesion <> p_sesion and h.expira > now()) >= 2) then
+        return query select false, 'limite'::text, null::timestamptz; return;
+    end if;
     perform pg_advisory_xact_lock(hashtext('cab_reserva_' || p_cabana));
     perform public.cab_limpiar_vencidas();
     if exists (select 1 from public.cab_reservas r
@@ -320,10 +377,10 @@ begin
                 and h.checkin < p_checkout and h.checkout > p_checkin);
         return;
     end if;
-    insert into public.cab_retenciones as h (sesion, cabana_id, checkin, checkout, expira)
-    values (p_sesion, p_cabana, p_checkin, p_checkout, v_exp)
+    insert into public.cab_retenciones as h (sesion, cabana_id, checkin, checkout, expira, ip)
+    values (p_sesion, p_cabana, p_checkin, p_checkout, v_exp, public.cab_ip())
     on conflict (sesion) do update set cabana_id = excluded.cabana_id, checkin = excluded.checkin,
-                                       checkout = excluded.checkout, expira = excluded.expira;
+                                       checkout = excluded.checkout, expira = excluded.expira, ip = excluded.ip;
     return query select true, ''::text, v_exp;
 end;
 $$;
@@ -333,7 +390,7 @@ grant execute on function public.cab_retener(text, text, date, date) to anon, au
 -- Crear reserva desde la página pública
 drop function if exists public.cab_crear_reserva(jsonb);
 create or replace function public.cab_crear_reserva(p jsonb)
-returns table (codigo text, total int, noches int, abono_monto int, abono_pct int)
+returns table (codigo text, total int, noches int, abono_monto int, abono_pct int, datos_pago text)
 language plpgsql security definer
 set search_path = public
 as $$
@@ -357,6 +414,9 @@ declare
     v_pct      int := 0;
     v_abono    int := 0;
 begin
+    -- Seguridad: máx. 4 solicitudes por hora y 10 por día desde una misma conexión
+    perform public.cab_limitar('reserva_h', 4, 60);
+    perform public.cab_limitar('reserva_d', 10, 1440);
     if coalesce((p->>'acepto_textos')::boolean, false) is not true then
         raise exception 'Debes aceptar la política de uso y el contrato de reserva.';
     end if;
@@ -441,7 +501,8 @@ begin
     );
 
     delete from public.cab_retenciones where sesion = nullif(p->>'sesion', '');
-    return query select v_codigo, v_total, v_noches, v_abono, v_pct;
+    return query select v_codigo, v_total, v_noches, v_abono, v_pct,
+        case when v_abono > 0 then (select pv.datos_pago from public.cab_privado pv where pv.id = 1) else '' end;
 end;
 $$;
 revoke all on function public.cab_crear_reserva(jsonb) from public;
@@ -505,10 +566,23 @@ on conflict (id) do update
    set public = false, file_size_limit = 6291456,
        allowed_mime_types = array['image/jpeg','image/png','image/webp','image/heic','application/pdf'];
 
+-- Solo se puede subir dentro de la carpeta de una reserva que existe y espera
+-- su abono, y como máximo 5 archivos por reserva (evita llenar el almacenamiento).
+create or replace function public.cab_puede_subir_abono(p_nombre text)
+returns boolean language sql stable security definer set search_path = public, storage as $$
+    select exists (select 1 from public.cab_reservas r
+                    where r.codigo = split_part(p_nombre, '/', 1)
+                      and r.estado in ('pendiente', 'confirmada')
+                      and r.creado > now() - interval '60 days')
+       and (select count(*) from storage.objects o
+             where o.bucket_id = 'abonos' and split_part(o.name, '/', 1) = split_part(p_nombre, '/', 1)) < 5;
+$$;
+grant execute on function public.cab_puede_subir_abono(text) to anon, authenticated;
+
 drop policy if exists cab_abonos_subir on storage.objects;
 drop policy if exists cab_abonos_admin on storage.objects;
 create policy cab_abonos_subir on storage.objects for insert to anon, authenticated
-    with check (bucket_id = 'abonos');
+    with check (bucket_id = 'abonos' and public.cab_puede_subir_abono(name));
 create policy cab_abonos_admin on storage.objects for all to authenticated
     using (bucket_id = 'abonos' and public.cab_es_admin())
     with check (bucket_id = 'abonos' and public.cab_es_admin());
@@ -523,12 +597,13 @@ declare
     v_id uuid;
     v_tel text := regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g');
 begin
+    perform public.cab_limitar('buscar', 12, 15);
     if length(v_tel) < 8 then raise exception 'Escribe el teléfono con el que hiciste la reserva.'; end if;
     select r.id into v_id from public.cab_reservas r
      where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
        and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(v_tel, 8)
        and r.estado in ('pendiente', 'confirmada');
-    if v_id is null then raise exception 'No encontramos una reserva pendiente con ese código y teléfono.'; end if;
+    if v_id is null then return false; end if;   -- sin error: así el intento queda contado
     if not exists (select 1 from storage.objects o where o.bucket_id = 'abonos' and o.name = p_path) then
         raise exception 'No se encontró el archivo subido. Intenta de nuevo.';
     end if;
@@ -653,13 +728,17 @@ $$;
 create or replace function public.cab_consultar_cancelacion(p_codigo text, p_telefono text)
 returns table (codigo text, nombre text, cabana_nombre text, checkin date, checkout date, estado text,
                abono_pagado int, abono_monto int, reembolsa boolean, limite timestamptz)
-language sql stable security definer set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
+begin
+    perform public.cab_limitar('buscar', 12, 15);
+    return query
     select r.codigo, split_part(r.nombre, ' ', 1), r.cabana_nombre, r.checkin, r.checkout, r.estado,
            r.abono_pagado, r.abono_monto, now() <= public.cab_limite_reembolso(r.checkin), public.cab_limite_reembolso(r.checkin)
       from public.cab_reservas r
      where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
        and length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g')) >= 8
        and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8);
+end;
 $$;
 revoke all on function public.cab_consultar_cancelacion(text, text) from public;
 grant execute on function public.cab_consultar_cancelacion(text, text) to anon, authenticated;
@@ -670,12 +749,13 @@ returns table (reembolsa boolean, abono int)
 language plpgsql security definer set search_path = public as $$
 declare r public.cab_reservas%rowtype; v_reemb boolean;
 begin
+    perform public.cab_limitar('buscar', 12, 15);
     select * into r from public.cab_reservas x
      where upper(x.codigo) = upper(btrim(coalesce(p_codigo, '')))
        and length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g')) >= 8
        and right(regexp_replace(x.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8)
      for update;
-    if not found then raise exception 'No encontramos una reserva con ese código y teléfono.'; end if;
+    if not found then return; end if;             -- 0 filas = no encontrada (el intento queda contado)
     if r.estado = 'cancelada' then raise exception 'Esta reserva ya estaba cancelada.'; end if;
     if r.estado = 'completada' or r.checkout <= (now() at time zone 'America/Santiago')::date then
         raise exception 'Esta estadía ya terminó. Escríbenos por WhatsApp.';
@@ -768,10 +848,11 @@ create or replace function public.cab_push_cliente(p_codigo text, p_telefono tex
 returns boolean language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
+    perform public.cab_limitar('buscar', 12, 15);
     select r.id into v_id from public.cab_reservas r
      where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
        and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8);
-    if v_id is null then raise exception 'Reserva no encontrada.'; end if;
+    if v_id is null then return false; end if;
     if coalesce(p_sub->>'endpoint', '') !~ '^https://' then raise exception 'Suscripción no válida.'; end if;
     insert into public.cab_push_subs (endpoint, p256dh, auth, rol, reserva_id, dispositivo)
     values (p_sub->>'endpoint', p_sub->'keys'->>'p256dh', p_sub->'keys'->>'auth', 'cliente', v_id, left(coalesce(p_sub->>'dispositivo', ''), 120))
@@ -921,6 +1002,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare v_dia date := (now() at time zone 'America/Santiago')::date;
 begin
     if coalesce(length(p_visitante), 0) not between 16 and 64 then return; end if;
+    if not public.cab_dentro_limite('visita', 60, 10) then return; end if;   -- en silencio
     insert into public.cab_visitas (dia, visitante, dispositivo, origen, nuevo, vistas)
     values (v_dia, p_visitante, left(coalesce(p_dispositivo, ''), 20), left(coalesce(p_origen, ''), 60), coalesce(p_nuevo, false),
             case when p_ping then 0 else 1 end)
@@ -973,6 +1055,46 @@ update public.cab_ajustes
    set politica_uso = politica_uso || E'\n\n' || $c$## 8. Estadísticas de visitas
 Contamos las visitas a la página de forma anónima (un número al azar guardado en tu navegador, sin nombre, correo ni dirección IP), solo para saber cuántas personas nos visitan.$c$
  where id = 1 and politica_uso not like '%Estadísticas de visitas%';
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- DATOS BANCARIOS PRIVADOS: ya no son públicos. Se guardan en cab_privado
+-- (solo admin) y el huésped los recibe SOLO al enviar su solicitud con
+-- abono, o después con su código + teléfono (cab_datos_pago).
+-- ═══════════════════════════════════════════════════════════════════════
+alter table public.cab_privado add column if not exists datos_pago text not null default '';
+update public.cab_privado pv set datos_pago = a.datos_pago
+  from public.cab_ajustes a where a.id = 1 and pv.id = 1 and pv.datos_pago = '' and a.datos_pago <> '';
+update public.cab_ajustes set datos_pago = '' where id = 1 and datos_pago <> ''
+   and (select datos_pago from public.cab_privado where id = 1) <> '';
+
+create or replace function public.cab_datos_pago(p_codigo text, p_telefono text)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_ok boolean;
+begin
+    perform public.cab_limitar('buscar', 12, 15);
+    select true into v_ok from public.cab_reservas r
+     where upper(r.codigo) = upper(btrim(coalesce(p_codigo, '')))
+       and length(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g')) >= 8
+       and right(regexp_replace(r.telefono, '\D', '', 'g'), 8) = right(regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g'), 8)
+       and r.estado = 'pendiente' and r.abono_monto > 0;
+    if v_ok is null then return null; end if;
+    return (select datos_pago from public.cab_privado where id = 1);
+end;
+$$;
+revoke all on function public.cab_datos_pago(text, text) from public;
+grant execute on function public.cab_datos_pago(text, text) to anon, authenticated;
+
+-- Enviar comentario (con límite: 3 por día por conexión)
+create or replace function public.cab_enviar_resena(p_nombre text, p_cabana text, p_calificacion int, p_comentario text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+    perform public.cab_limitar('resena', 3, 1440);
+    insert into public.cab_resenas (nombre, cabana_nombre, calificacion, comentario, aprobada)
+    values (left(btrim(coalesce(p_nombre, '')), 80), left(coalesce(p_cabana, ''), 120), p_calificacion, left(btrim(coalesce(p_comentario, '')), 1500), false);
+end;
+$$;
+revoke all on function public.cab_enviar_resena(text, text, int, text) from public;
+grant execute on function public.cab_enviar_resena(text, text, int, text) to anon, authenticated;
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso

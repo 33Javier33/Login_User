@@ -308,7 +308,7 @@ function pintarLightbox() {
 function abrirModal(id) { const m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
 function cerrarModal(id) { const m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
 document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') ['lightbox-modal', 'legal-modal', 'confirmation-modal', 'cancel-modal'].forEach(cerrarModal);
+    if (e.key === 'Escape') ['lightbox-modal', 'legal-modal', 'confirmation-modal', 'cancel-modal', 'revisar-modal', 'pago-modal'].forEach(cerrarModal);
     if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
         if (e.key === 'ArrowLeft') changeLightboxSlide(-1);
         if (e.key === 'ArrowRight') changeLightboxSlide(1);
@@ -428,6 +428,8 @@ async function retenerSeleccion() {
             const nueva = !_retencion || _retencion.clave !== clave;
             _retencion = { clave, expira: r.expira };
             if (nueva) avisarCambio('retencion');     // los demás lo ven al instante
+        } else if (r && r.motivo === 'limite') {
+            _retencion = null;                        // demasiados apartados desde esta conexión: igual puede enviar
         } else {
             _retencion = null;
             await recargarOcupacion();               // trae quién la tiene
@@ -538,7 +540,37 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(datos.email)) return mostrarError('Ingresa un correo electrónico válido.');
     if (!datos.acepto_textos) return mostrarError('Debes aceptar la Política de uso y el Contrato de reserva.');
 
-    const btn = document.getElementById('booking-submit');
+    // Paso intermedio: el huésped revisa y confirma sus datos ANTES de enviar.
+    // Los datos bancarios recién se muestran después de esto.
+    abrirRevision(datos, c);
+});
+
+let _pendienteEnvio = null;
+function abrirRevision(datos, c) {
+    _pendienteEnvio = { datos, c };
+    const noches = nochesEntre(datos.checkin, datos.checkout);
+    const total = c.precio_noche * noches + c.aseo;
+    const pct = abonoPct(), abono = Math.round(total * pct / 100);
+    const fila = (k, v) => `<div class="flex justify-between gap-3"><span class="text-stone-500">${k}</span><strong class="text-right text-stone-900 break-all">${esc(v)}</strong></div>`;
+    document.getElementById('revisar-cuerpo').innerHTML =
+        fila('Nombre', datos.nombre) + fila('Teléfono / WhatsApp', datos.telefono) + fila('Correo', datos.email) +
+        '<hr class="border-stone-200 my-2">' +
+        fila('Cabaña', c.nombre) +
+        fila('Fechas', `${fechaCL(datos.checkin)} al ${fechaCL(datos.checkout)} (${noches} noche${noches > 1 ? 's' : ''})`) +
+        fila('Huéspedes', `${datos.adultos} adulto${datos.adultos > 1 ? 's' : ''}${datos.ninos ? `, ${datos.ninos} niño${datos.ninos > 1 ? 's' : ''}` : ''}`) +
+        fila('Llegada', datos.hora_llegada) + fila('Total estimado', formatCLP(total));
+    const ab = document.getElementById('revisar-abono');
+    ab.classList.toggle('hidden', !pct);
+    ab.innerHTML = pct ? `<i class="fa-solid fa-money-bill-transfer mr-1"></i>Al confirmar te mostraremos los datos para transferir el <strong>abono de ${formatCLP(abono)}</strong> (${pct}%).` : '';
+    abrirModal('revisar-modal');
+    setTimeout(() => document.getElementById('revisar-enviar').focus(), 100);
+}
+
+document.getElementById('revisar-enviar').addEventListener('click', async () => {
+    if (!_pendienteEnvio) return;
+    const { datos, c } = _pendienteEnvio;
+    const e = { target: document.getElementById('booking-form') };
+    const btn = document.getElementById('revisar-enviar');
     btn.disabled = true;
     const txt = btn.querySelector('span').textContent;
     btn.querySelector('span').textContent = 'Enviando...';
@@ -546,8 +578,10 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         const { data, error } = await cabDb.rpc('cab_crear_reserva', { p: datos });
         if (error) throw error;
         const r = Array.isArray(data) ? data[0] : data;
+        cerrarModal('revisar-modal');
+        _pendienteEnvio = null;
         mostrarConfirmacion({ ...datos, codigo: r.codigo, total: r.total, noches: r.noches, cabana_nombre: c.nombre,
-                              abono_monto: r.abono_monto || 0, abono_pct: r.abono_pct || 0 });
+                              abono_monto: r.abono_monto || 0, abono_pct: r.abono_pct || 0, datos_pago: r.datos_pago || '' });
         e.target.reset();
         document.getElementById('hottub-ready').checked = true;
         initFechasValores();
@@ -557,7 +591,9 @@ document.getElementById('booking-form').addEventListener('submit', async e => {
         _retencion = null; interactuo = false;
         avisarCambio('reservas');
     } catch (err) {
+        cerrarModal('revisar-modal');
         mostrarError(msgError(err));
+        document.getElementById('form-error').scrollIntoView({ behavior: 'smooth', block: 'center' });
         await recargarOcupacion();
         actualizarResumen();
     } finally {
@@ -592,7 +628,7 @@ function mostrarConfirmacion(b) {
         (b.abono_monto ? fila(`Abono para reservar (${b.abono_pct}%):`, formatCLP(b.abono_monto), 'text-madera-700') +
                          fila('Saldo al terminar la estadía:', formatCLP(b.total - b.abono_monto)) : '');
     const pagoBox = document.getElementById('modal-pago-box');
-    const datosPago = (aj.datos_pago || '').trim();
+    const datosPago = (b.datos_pago || '').trim();   // solo llegan al enviar la solicitud
     pagoBox.classList.toggle('hidden', !b.abono_monto);
     ultimaReserva = { codigo: b.codigo, telefono: b.telefono };
     document.getElementById('modal-abono-estado').textContent = '';
@@ -658,8 +694,9 @@ async function subirComprobanteAbono(codigo, telefono, file) {
     const path = `${cod}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
     const up = await cabDb.storage.from('abonos').upload(path, blob, { contentType: tipo, upsert: false });
     if (up.error) throw up.error;
-    const { error } = await cabDb.rpc('cab_adjuntar_abono', { p_codigo: cod, p_telefono: telefono, p_path: path });
+    const { data: ok, error } = await cabDb.rpc('cab_adjuntar_abono', { p_codigo: cod, p_telefono: telefono, p_path: path });
     if (error) throw error;
+    if (ok === false) throw new Error('No encontramos una reserva pendiente con ese código y teléfono.');
 }
 
 document.getElementById('modal-abono-file').addEventListener('change', async e => {
@@ -713,8 +750,9 @@ async function activarAvisosReserva(codigo, telefono, btn) {
         const { data: clave, error: e1 } = await cabDb.rpc('cab_push_clave_publica');
         if (e1) throw e1;
         const sub = await PWA.suscribir(clave);
-        const { error } = await cabDb.rpc('cab_push_cliente', { p_codigo: codigo, p_telefono: telefono, p_sub: sub });
+        const { data: ok, error } = await cabDb.rpc('cab_push_cliente', { p_codigo: codigo, p_telefono: telefono, p_sub: sub });
         if (error) throw error;
+        if (ok === false) throw new Error('No encontramos una reserva con ese código y teléfono.');
         showToast('¡Listo! Te avisaremos en este dispositivo cuando confirmemos tu reserva.');
         return true;
     } catch (err) {
@@ -733,6 +771,20 @@ document.getElementById('modal-avisos-btn').addEventListener('click', async e =>
 document.getElementById('mi-avisos').addEventListener('click', async e => {
     try { const d = datosMiReserva(); await activarAvisosReserva(d.codigo, d.telefono, e.currentTarget); }
     catch (err) { showToast(msgError(err), 'warning'); }
+});
+
+document.getElementById('mi-pago').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    try {
+        const d = datosMiReserva();
+        b.disabled = true;
+        const { data, error } = await cabDb.rpc('cab_datos_pago', { p_codigo: d.codigo, p_telefono: d.telefono });
+        if (error) throw error;
+        if (data == null) throw new Error('No encontramos una reserva pendiente de abono con ese código y teléfono.');
+        document.getElementById('pago-cuerpo').innerHTML = data.trim() ? htmlDatosPago(data) : 'Te enviaremos los datos por WhatsApp.';
+        abrirModal('pago-modal');
+    } catch (err) { showToast(msgError(err), 'warning'); }
+    finally { b.disabled = false; }
 });
 
 let _cancelDatos = null;
@@ -776,7 +828,8 @@ document.getElementById('cancel-confirmar').addEventListener('click', async e =>
             p_codigo: _cancelDatos.codigo, p_telefono: _cancelDatos.telefono,
             p_motivo: document.getElementById('cancel-motivo').value.trim() });
         if (error) throw error;
-        const r = (data && data[0]) || {};
+        const r = data && data[0];
+        if (!r) throw new Error('No encontramos una reserva con ese código y teléfono.');
         cerrarModal('cancel-modal');
         document.getElementById('abono-form').reset();
         showToast(r.abono ? (r.reembolsa ? `Reserva cancelada. Te devolveremos tu abono de ${formatCLP(r.abono)}; te contactaremos por WhatsApp.`
@@ -852,10 +905,10 @@ document.getElementById('review-form').addEventListener('submit', async function
     const btn = this.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-        const { error } = await cabDb.from('cab_resenas').insert({
-            nombre, comentario,
-            cabana_nombre: document.getElementById('review-cabin').value,
-            calificacion: parseInt(document.getElementById('review-rating').value, 10)
+        const { error } = await cabDb.rpc('cab_enviar_resena', {
+            p_nombre: nombre, p_comentario: comentario,
+            p_cabana: document.getElementById('review-cabin').value,
+            p_calificacion: parseInt(document.getElementById('review-rating').value, 10)
         });
         if (error) throw error;
         this.reset();

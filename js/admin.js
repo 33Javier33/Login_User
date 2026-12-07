@@ -912,8 +912,10 @@ function renderAjustes() {
     $('aj-contrato').value = a.contrato_reserva || '';
     $('aj-abono').value = a.abono_pct ?? 30;
     $('aj-plazo').value = a.plazo_abono_horas ?? 24;
-    $('aj-datos-pago').value = a.datos_pago || '';
-    cargarBanco(a.datos_pago || '');
+    // Los datos bancarios viven en cab_privado (no son públicos)
+    const dp = (A.privado && A.privado.datos_pago) || a.datos_pago || '';
+    $('aj-datos-pago').value = dp;
+    cargarBanco(dp);
     pintarRapidos();
     ejemploAbono();
     renderCorreo();
@@ -1139,16 +1141,21 @@ $('form-ajustes').addEventListener('submit', e => {
         direccion: $('aj-direccion').value.trim(), gps_lat: num($('aj-lat').value), gps_lng: num($('aj-lng').value),
         politica_uso: $('aj-politica').value.replace(/\r/g, ''), contrato_reserva: $('aj-contrato').value.replace(/\r/g, ''),
         abono_pct: Math.min(Math.max(parseInt($('aj-abono').value, 10) || 0, 0), 100),
-        datos_pago: $('aj-datos-pago').value.replace(/\r/g, '').trim(),
+        datos_pago: '',      // ya no se guarda aquí (era público): va a cab_privado
         plazo_abono_horas: Math.min(Math.max(parseInt($('aj-plazo').value, 10) || 0, 0), 168)
     };
     if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { irAPaso('paso-contacto', 'aj-email'); return showToast('Revisa el correo de contacto.', 'warning'); }
+    sincronizarBanco(true);
     const falta = d.abono_pct ? camposBancoFaltantes() : [];
     if (falta.length && !confirm(`Pediste un abono del ${d.abono_pct}% pero faltan datos de tu cuenta: ${falta.join(', ')}.\n\nSin ellos el huésped no sabrá dónde transferir. ¿Guardar igual?`)) { irAPaso('paso-pagos'); return; }
     const rut = $('bco-rut').value.trim();
     if (rut && !rutValido(rut) && !confirm('El RUT del titular no parece válido (dígito verificador). ¿Guardar igual?')) { irAPaso('paso-pagos', 'bco-rut'); return; }
     const textosCambian = A.ajustes && (d.politica_uso !== (A.ajustes.politica_uso || '') || d.contrato_reserva !== (A.ajustes.contrato_reserva || ''));
     if (textosCambian && !confirm('Cambiaste la política o el contrato. Las reservas nuevas se harán con el texto nuevo (las anteriores conservan el que aceptaron). ¿Continuar?')) return;
+    const datosPago = $('aj-datos-pago').value.replace(/\r/g, '').trim();
+    const rp = await cabDb.from('cab_privado').update({ datos_pago: datosPago }).eq('id', 1).select().single();
+    if (rp.error) return showToast(/datos_pago/.test(rp.error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(rp.error), 'error');
+    A.privado = rp.data;
     const { data, error } = await cabDb.from('cab_ajustes').upsert(d).select().single();
     if (error) return showToast(/abono_pct|datos_pago/.test(error.message) ? 'Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.' : msgError(error), 'error');
     A.ajustes = data; marcarGuardado(); renderAjustes(); avisarPaginas(); showToast('Ajustes guardados. La página ya muestra los cambios.');

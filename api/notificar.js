@@ -27,6 +27,8 @@ module.exports = async (req, res) => {
     let b = req.body || {};
     if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = {}; } }
     const rol = b.rol === 'cliente' ? 'cliente' : 'admin';
+    // Filtro barato: un token con otro formato ni siquiera consulta la base
+    if (!/^[a-f0-9]{64}$/.test(String(b.token || ''))) return res.status(403).json({ ok: false, error: 'no autorizado' });
 
     let datos;
     try {
