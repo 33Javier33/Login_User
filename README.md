@@ -66,7 +66,7 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
   pulsar **Guardar**.
 - **Abono**: en *Contacto y textos* se fija el % del total que se paga para
   reservar y los datos de transferencia. El huésped ve el abono y el saldo
-  (total − abono, se paga al terminar la estadía). Al **Confirmar** se registra
+  (total − abono, se paga al llegar, avisando antes al anfitrión). Al **Confirmar** se registra
   el abono recibido (monto, fecha, medio); al **Completar** se marca si se pagó
   el saldo.
 - **Comprobante por correo**: al confirmar se envía automáticamente al cliente

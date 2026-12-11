@@ -139,7 +139,7 @@ create table if not exists public.cab_reservas (
 create index if not exists cab_reservas_cabana_fechas on public.cab_reservas (cabana_id, checkin, checkout);
 create index if not exists cab_reservas_estado on public.cab_reservas (estado);
 alter table public.cab_reservas enable row level security;
--- Abono (se paga para reservar) y saldo (total - abono, al terminar la estadía)
+-- Abono (se paga para reservar) y saldo (total - abono, se paga al llegar)
 alter table public.cab_reservas add column if not exists abono_pct     int  not null default 0;
 alter table public.cab_reservas add column if not exists abono_monto   int  not null default 0;   -- lo que corresponde pagar
 alter table public.cab_reservas add column if not exists abono_pagado  int  not null default 0;   -- lo que efectivamente se recibió
@@ -660,7 +660,7 @@ Check-in desde las 15:00 hrs. Check-out hasta las 11:00 hrs. El horario de llega
 No se puede superar la capacidad máxima de la cabaña. Las visitas deben ser informadas al Anfitrión.
 
 ## 5. Abono, cancelación y devolución del abono
-Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al llegar a la cabaña, avisando previamente al Anfitrión (por WhatsApp) la hora de llegada.
 El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
 Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
@@ -779,7 +779,7 @@ update public.cab_ajustes
            then replace(contrato_reserva,
                 '## 5. Cancelaciones' || E'\n' || 'Las condiciones de cancelación y devolución de abonos se informan al confirmar la reserva por WhatsApp.',
                 $c$## 5. Abono, cancelación y devolución del abono
-Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al llegar a la cabaña, avisando previamente al Anfitrión (por WhatsApp) la hora de llegada.
 El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
 Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
@@ -787,7 +787,7 @@ Si el Huésped no llega y no avisa, tampoco hay devolución del abono.
 Si es el Anfitrión quien cancela la reserva, devuelve el abono completo.
 Después de enviar la solicitud, el Huésped tiene {plazo_abono} para subir el comprobante del abono. Si no lo hace, la solicitud se anula automáticamente y las fechas quedan libres para otras personas.$c$)
          else contrato_reserva || E'\n\n' || $c$## 5. Abono, cancelación y devolución del abono
-Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al terminar la estadía.
+Para reservar se paga un abono, que es un porcentaje del total indicado al reservar y se descuenta del valor de la estadía. El saldo se paga al llegar a la cabaña, avisando previamente al Anfitrión (por WhatsApp) la hora de llegada.
 El Huésped puede cancelar desde la página (sección "Cancelar mi reserva") o avisando por WhatsApp ({whatsapp}).
 Si cancela con 24 horas o más de anticipación a la llegada (el check-in es a las 15:00 del día de llegada), se le devuelve el abono completo.
 Si cancela con menos de 24 horas de anticipación, o el mismo día de llegada, el abono NO se devuelve y queda a favor del Anfitrión como compensación por haber bloqueado las fechas.
@@ -1095,6 +1095,11 @@ end;
 $$;
 revoke all on function public.cab_enviar_resena(text, text, int, text) from public;
 grant execute on function public.cab_enviar_resena(text, text, int, text) to anon, authenticated;
+
+-- El saldo se paga AL LLEGAR (no al terminar la estadía): corregir contratos ya guardados
+update public.cab_ajustes
+   set contrato_reserva = replace(contrato_reserva, $c$El saldo se paga al terminar la estadía.$c$, $c$El saldo se paga al llegar a la cabaña, avisando previamente al Anfitrión (por WhatsApp) la hora de llegada.$c$)
+ where id = 1 and contrato_reserva like '%El saldo se paga al terminar la estadía.%';
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso

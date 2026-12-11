@@ -491,7 +491,7 @@ function actualizarResumen() {
     document.getElementById('summary-subtotal').textContent = formatCLP(subtotal);
     document.getElementById('summary-cleaning').textContent = formatCLP(c.aseo);
     document.getElementById('summary-total').textContent = formatCLP(subtotal + c.aseo);
-    // Abono (% del total) para reservar; el resto se paga al terminar la estadía
+    // Abono (% del total) para reservar; el resto (saldo) se paga al llegar, avisando al anfitrión
     const pct = abonoPct(), total = subtotal + c.aseo, abono = Math.round(total * pct / 100);
     document.getElementById('abono-box').classList.toggle('hidden', !pct);
     document.getElementById('summary-abono-pct').textContent = pct;
@@ -626,7 +626,7 @@ function mostrarConfirmacion(b) {
         (hayTinaja() ? fila('Tinaja caliente lista:', b.tinaja ? 'Sí, solicitada' : 'No requerida') : '') +
         fila('Total estimado:', formatCLP(b.total), 'text-bosque-900 text-base') +
         (b.abono_monto ? fila(`Abono para reservar (${b.abono_pct}%):`, formatCLP(b.abono_monto), 'text-madera-700') +
-                         fila('Saldo al terminar la estadía:', formatCLP(b.total - b.abono_monto)) : '');
+                         fila('Saldo, se paga al llegar:', formatCLP(b.total - b.abono_monto)) : '');
     const pagoBox = document.getElementById('modal-pago-box');
     const datosPago = (b.datos_pago || '').trim();   // solo llegan al enviar la solicitud
     pagoBox.classList.toggle('hidden', !b.abono_monto);
@@ -644,7 +644,7 @@ function mostrarConfirmacion(b) {
 - Check-in: ${fechaCL(b.checkin)} | Check-out: ${fechaCL(b.checkout)} (${b.noches} noches)
 - Hora estimada de llegada: ${b.hora_llegada}
 - Huéspedes: ${b.adultos} adultos, ${b.ninos} niños
-${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.abono_monto ? `\n- Abono para reservar (${b.abono_pct}%): ${formatCLP(b.abono_monto)}\n- Saldo al terminar la estadía: ${formatCLP(b.total - b.abono_monto)}` : ''}${b.notas ? '\n- Notas: ' + b.notas : ''}
+${hayTinaja() ? `- Tinaja caliente lista: ${b.tinaja ? 'Sí' : 'No'}\n` : ''}- Total estimado: ${formatCLP(b.total)}${b.abono_monto ? `\n- Abono para reservar (${b.abono_pct}%): ${formatCLP(b.abono_monto)}\n- Saldo a pagar al llegar (avisaré antes mi hora de llegada): ${formatCLP(b.total - b.abono_monto)}` : ''}${b.notas ? '\n- Notas: ' + b.notas : ''}
 Acepto la política de uso y el contrato de reserva (cancelando con menos de 24 horas el abono no se devuelve). Quedo atento/a a la confirmación.`;
 
     const waBtn = document.getElementById('modal-whatsapp-btn');

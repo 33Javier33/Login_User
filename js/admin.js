@@ -402,7 +402,7 @@ function mensajeHuesped(r) {
     switch (r.estado) {
         case 'confirmada':
             return `Hola ${r.nombre}! Te escribimos de ${sitio}. Tu reserva ${r.codigo} está CONFIRMADA: ${base}. Total: ${formatCLP(r.total)}.` +
-                (r.abono_pagado ? ` Recibimos tu abono de ${formatCLP(r.abono_pagado)}; el saldo de ${formatCLP(saldoDe(r))} se paga al terminar la estadía.` : '') +
+                (r.abono_pagado ? ` Recibimos tu abono de ${formatCLP(r.abono_pagado)}; el saldo de ${formatCLP(saldoDe(r))} se paga al llegar; por favor avísanos por aquí tu hora de llegada.` : '') +
                 ` Hora de llegada informada: ${r.hora_llegada}.${r.email ? ' Te enviamos el comprobante a tu correo.' : ''}` +
                 ` Recuerda: si necesitas cancelar, avísanos con 24 horas o más de anticipación para que te devolvamos el abono. ¡Te esperamos!`;
         case 'cancelada':
@@ -1481,7 +1481,7 @@ function lineaPagos(r) {
         : `<span class="text-amber-700 font-semibold">${formatCLP(r.abono_monto)} pendiente</span>`;
     const sal = r.saldo_pagado
         ? `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-check"></i> pagado</span>`
-        : `<span class="text-stone-700 font-semibold">${formatCLP(saldoDe(r))}</span> <span class="text-stone-400">al terminar la estadía</span>`;
+        : `<span class="text-stone-700 font-semibold">${formatCLP(saldoDe(r))}</span> <span class="text-stone-400">se paga al llegar</span>`;
     return `<div class="text-xs bg-amber-50/70 border border-amber-100 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
         <p><i class="fa-solid fa-money-bill-transfer w-4 text-stone-400"></i> Abono: ${ab}</p>
         <p><i class="fa-solid fa-scale-balanced w-4 text-stone-400"></i> Saldo: ${sal}</p>
@@ -1604,7 +1604,7 @@ function dialogoConfirmar(r) {
         else if (!f.verificado.checked) falta = 'Marca que revisaste el comprobante y que el abono llegó.';
         $('conf-falta').textContent = falta;
         btn.disabled = !!falta;
-        $('conf-saldo').innerHTML = `Saldo a pagar al terminar la estadía: <strong>${formatCLP(Math.max(r.total - monto, 0))}</strong>`;
+        $('conf-saldo').innerHTML = `Saldo a pagar al llegar: <strong>${formatCLP(Math.max(r.total - monto, 0))}</strong>`;
     };
     ['input', 'change'].forEach(ev => f.addEventListener(ev, validar));
     validar();
@@ -1702,7 +1702,7 @@ function comprobanteHTML(r) {
       ${r.hora_llegada ? fila('Hora de llegada', esc(r.hora_llegada)) : ''}
       ${fila('Total de la estadía', formatCLP(r.total), true)}
       ${abonoDe(r) ? fila(r.abono_pagado ? `Abono recibido${r.abono_fecha ? ' (' + fechaCL(r.abono_fecha) + (r.abono_medio ? ', ' + esc(r.abono_medio) : '') + ')' : ''}` : 'Abono a pagar para reservar', '− ' + formatCLP(abonoDe(r))) : ''}
-      ${abonoDe(r) ? fila(r.saldo_pagado ? 'Saldo (pagado)' : 'Saldo a pagar al terminar la estadía', formatCLP(r.saldo_pagado ? 0 : saldoDe(r)), true) : ''}
+      ${abonoDe(r) ? fila(r.saldo_pagado ? 'Saldo (pagado)' : 'Saldo a pagar al llegar (avisando antes tu hora de llegada)', formatCLP(r.saldo_pagado ? 0 : saldoDe(r)), true) : ''}
     </table>
     ${aj.direccion ? `<p style="font-size:13px;color:#44403c;margin:18px 0 4px"><strong>Dirección:</strong> ${esc(aj.direccion)}</p>` : ''}
     ${gps ? `<p style="margin:4px 0 0"><a href="${gps}" style="color:#34644e;font-size:13px;font-weight:700">Cómo llegar (Google Maps)</a></p>` : ''}
