@@ -78,15 +78,11 @@ function aplicarAjustes() {
         const d = 0.006;   // acercado al punto exacto
         document.getElementById('mapa-iframe').src =
             `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d * 1.6}%2C${lat - d}%2C${lng + d * 1.6}%2C${lat + d}&layer=mapnik&marker=${lat}%2C${lng}`;
-        document.getElementById('mapa-externo').href = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-        const waze = document.getElementById('mapa-waze');
-        waze.href = `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
-        waze.classList.remove('hidden');
     } else {
         gpsBox.classList.add('hidden');
         document.getElementById('mapa-iframe').src = 'https://www.openstreetmap.org/export/embed.html?bbox=-73.0250%2C-41.3450%2C-72.7800%2C-41.2700&layer=mapnik';
-        document.getElementById('mapa-externo').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(aj.direccion || 'Puerto Varas')}`;
     }
+    pintarComoLlegar(hayGps ? lat : null, hayGps ? lng : null, aj.direccion || 'Puerto Varas', aj.nombre_sitio || 'Refugio del Llanquihue');
 
     // Pie: contacto
     const partes = [];
@@ -165,6 +161,90 @@ function aplicarTextos() {
         sel.innerHTML = horarios.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
         if (horarios.includes(antes)) sel.value = antes;
         else if (horarios.length > 1) sel.selectedIndex = 1;
+    }
+}
+
+// ==================== ¿CÓMO QUIERES LLEGAR? (un toque) ====================
+// Cada botón abre la app con el destino ya puesto (cuando la app lo permite).
+// DiDi, Cabify e inDrive no tienen un enlace público para dejar el destino
+// escrito: copiamos la dirección y abrimos la app para que solo la pegue.
+const ES_ANDROID = /android/i.test(navigator.userAgent);
+const ES_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const APPS_AUTO = {
+    didi:    { nombre: 'DiDi',    android: 'com.didiglobal.passenger' },
+    cabify:  { nombre: 'Cabify',  android: 'com.cabify.rider' },
+    indrive: { nombre: 'inDrive', android: 'sinet.startup.inDriver' }
+};
+let DESTINO = { lat: null, lng: null, direccion: '', nombre: '' };
+
+function textoDestino() {
+    const d = DESTINO;
+    return d.lat != null ? `${d.direccion} (GPS: ${d.lat.toFixed(6)}, ${d.lng.toFixed(6)})` : d.direccion;
+}
+function linkMapa() {
+    const d = DESTINO;
+    return d.lat != null ? `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.direccion)}`;
+}
+
+function pintarComoLlegar(lat, lng, direccion, nombre) {
+    DESTINO = { lat, lng, direccion, nombre };
+    const destino = lat != null ? `${lat},${lng}` : encodeURIComponent(direccion);
+    const set = (id, url) => { const el = document.getElementById(id); if (el) el.href = url; };
+    // Manejando
+    set('mapa-externo', `https://www.google.com/maps/dir/?api=1&destination=${destino}&travelmode=driving`);
+    set('mapa-waze', lat != null ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(direccion)}&navigate=yes`);
+    set('ir-apple', lat != null ? `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=d&q=${encodeURIComponent(nombre)}` : `https://maps.apple.com/?daddr=${encodeURIComponent(direccion)}&dirflg=d`);
+    // Uber: destino ya cargado (abre la app si está instalada; si no, la web)
+    const uber = new URL('https://m.uber.com/ul/');
+    uber.searchParams.set('action', 'setPickup');
+    uber.searchParams.set('pickup', 'my_location');
+    if (lat != null) { uber.searchParams.set('dropoff[latitude]', lat); uber.searchParams.set('dropoff[longitude]', lng); }
+    uber.searchParams.set('dropoff[nickname]', nombre);
+    uber.searchParams.set('dropoff[formatted_address]', direccion);
+    set('ir-uber', uber.toString());
+    // Transporte público
+    set('ir-bus', `https://www.google.com/maps/dir/?api=1&destination=${destino}&travelmode=transit`);
+}
+
+document.addEventListener('click', async e => {
+    const app = e.target.closest('[data-app]');
+    if (app && !MODO_EDITOR) {
+        e.preventDefault();
+        const a = APPS_AUTO[app.dataset.app];
+        await copiarSilencioso(textoDestino());
+        if (ES_ANDROID) {
+            showToast(`Dirección copiada. En ${a.nombre}, toca "¿A dónde vas?" y pégala.`);
+            // Abre la app si está instalada; si no, la tienda para instalarla
+            setTimeout(() => { location.href = `intent://#Intent;package=${a.android};S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + a.android)};end`; }, 900);
+        } else if (ES_IOS) {
+            avisoApp(a.nombre, 'Abre la app de ' + a.nombre + ', toca "¿A dónde vas?" y pega la dirección (mantén presionado → Pegar).');
+        } else {
+            avisoApp(a.nombre, `Pide el ${a.nombre} desde tu teléfono: abre la app y pega la dirección como destino.`);
+        }
+        return;
+    }
+    if (e.target.closest('#ir-copiar') && !MODO_EDITOR) {
+        await copiarSilencioso(textoDestino());
+        showToast('Dirección copiada');
+    }
+    if (e.target.closest('#ir-compartir') && !MODO_EDITOR) {
+        const texto = `${DESTINO.nombre}\n${DESTINO.direccion}\n${linkMapa()}`;
+        if (navigator.share) {
+            try { await navigator.share({ title: DESTINO.nombre, text: `${DESTINO.nombre} — ${DESTINO.direccion}`, url: linkMapa() }); } catch (err) { /* cancelado */ }
+        } else {
+            window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+        }
+    }
+});
+function avisoApp(nombre, texto) {
+    showToast(`Dirección copiada para ${nombre}`);
+    setTimeout(() => showToast(texto, 'warning'), 400);
+}
+async function copiarSilencioso(t) {
+    try { await navigator.clipboard.writeText(t); }
+    catch {
+        const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch {} ta.remove();
     }
 }
 

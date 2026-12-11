@@ -389,16 +389,34 @@
                         </div>
                     </div>
                 </div>
-                <div class="mt-8 pt-5 border-t border-stone-100 flex flex-wrap gap-3">
-                    <a data-b="b_btn_gmaps" data-bl="Botón Google Maps" id="mapa-externo" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold transition">
-                        <i class="fa-brands fa-google mr-1"></i> <span data-t="x_como_llegar_google_map_ae9f">Cómo llegar (Google Maps)</span>
-                    </a>
-                    <a data-b="b_btn_waze" data-bl="Botón Waze" id="mapa-waze" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-semibold transition">
-                        <i class="fa-brands fa-waze mr-1"></i> <span data-t="x_abrir_en_waze_859d">Abrir en Waze</span>
-                    </a>
-                    <a data-b="b_btn_wa_ubi" data-bl="Botón ubicación por WhatsApp" id="ubicacion-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="hidden flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
-                        <i class="fa-brands fa-whatsapp mr-1"></i> <span data-t="x_pedir_ubicacion_por_wh_541d">Pedir ubicación por WhatsApp</span>
-                    </a>
+                <!-- ¿CÓMO QUIERES LLEGAR? (un toque) -->
+                <div data-b="b_como_llegar" data-bl="Botones para llegar" class="mt-8 pt-5 border-t border-stone-100 space-y-4">
+                    <div data-b="b_ir_auto" data-bl="Grupo: manejando">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2"><i class="fa-solid fa-car-side mr-1"></i><span data-t="ir_auto_tit">Manejando</span></p>
+                        <div class="grid grid-cols-3 gap-2">
+                            <a data-b="b_btn_gmaps" data-bl="Botón Google Maps" id="mapa-externo" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn bg-white"><i class="fa-brands fa-google text-[#4285F4]"></i><span data-t="x_como_llegar_google_map_ae9f">Google Maps</span></a>
+                            <a data-b="b_btn_waze" data-bl="Botón Waze" id="mapa-waze" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn bg-white"><i class="fa-brands fa-waze text-[#33ccff]"></i><span data-t="x_abrir_en_waze_859d">Waze</span></a>
+                            <a data-b="b_btn_apple" data-bl="Botón Apple Maps" id="ir-apple" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn bg-white"><i class="fa-brands fa-apple text-stone-900"></i><span data-t="ir_apple">Apple Maps</span></a>
+                        </div>
+                    </div>
+                    <div data-b="b_ir_taxi" data-bl="Grupo: pedir un auto">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2"><i class="fa-solid fa-taxi mr-1"></i><span data-t="ir_taxi_tit">Pedir un auto</span></p>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <a data-b="b_btn_uber" data-bl="Botón Uber" id="ir-uber" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn bg-black !text-white !border-black"><i class="fa-brands fa-uber"></i><span data-t="ir_uber">Uber</span></a>
+                            <button type="button" data-b="b_btn_didi" data-bl="Botón DiDi" data-app="didi" class="ir-btn bg-[#FC4C02] !text-white !border-[#FC4C02]"><span class="ir-logo">Di</span><span data-t="ir_didi">DiDi</span></button>
+                            <button type="button" data-b="b_btn_cabify" data-bl="Botón Cabify" data-app="cabify" class="ir-btn bg-[#7145D6] !text-white !border-[#7145D6]"><span class="ir-logo">C</span><span data-t="ir_cabify">Cabify</span></button>
+                            <button type="button" data-b="b_btn_indrive" data-bl="Botón inDrive" data-app="indrive" class="ir-btn bg-[#C1F11D] !text-black !border-[#C1F11D]"><span class="ir-logo !bg-black/80 !text-[#C1F11D]">in</span><span data-t="ir_indrive">inDrive</span></button>
+                        </div>
+                    </div>
+                    <div data-b="b_ir_otros" data-bl="Grupo: otras opciones">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2"><i class="fa-solid fa-ellipsis mr-1"></i><span data-t="ir_otros_tit">Otras opciones</span></p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <a data-b="b_btn_bus" data-bl="Botón transporte público" id="ir-bus" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn bg-white"><i class="fa-solid fa-bus text-bosque-700"></i><span data-t="ir_bus">Bus / transporte público</span></a>
+                            <a data-b="b_btn_wa_ubi" data-bl="Botón ubicación por WhatsApp" id="ubicacion-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="ir-btn hidden bg-emerald-600 !text-white !border-emerald-600"><i class="fa-brands fa-whatsapp"></i><span data-t="x_pedir_ubicacion_por_wh_541d">Pedir ubicación por WhatsApp</span></a>
+                            <button type="button" data-b="b_btn_compartir" data-bl="Botón compartir ubicación" id="ir-compartir" class="ir-btn bg-white"><i class="fa-solid fa-share-nodes text-bosque-700"></i><span data-t="ir_compartir">Enviar ubicación a alguien</span></button>
+                            <button type="button" data-b="b_btn_copiar_dir" data-bl="Botón copiar dirección" id="ir-copiar" class="ir-btn bg-white"><i class="fa-regular fa-copy text-bosque-700"></i><span data-t="ir_copiar">Copiar dirección</span></button>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div data-b="b_mapa" data-bl="Mapa" class="lg:col-span-7 rounded-3xl overflow-hidden border border-stone-200 shadow-sm min-h-[380px] relative bg-stone-100">
