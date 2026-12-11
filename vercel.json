@@ -40,5 +40,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/ical?cron=1",
+      "schedule": "23 10 * * *"
+    }
   ]
 }

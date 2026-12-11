@@ -114,6 +114,13 @@ Las reservas que llegan por Airbnb, Booking u otro medio se cargan con
     confirmar sus datos, o con su código + teléfono.
   - Comprobantes: solo se pueden subir a la carpeta de una reserva real, 5
     archivos como máximo. Comentarios solo por función con límite.
+- **Días bloqueados y sincronización con Airbnb/Booking** (pestaña
+  Calendario): botón "Bloquear días" (o pinchar un día libre) con motivo;
+  los días bloqueados no se pueden reservar en la página. Por cabaña se
+  pegan los enlaces .ics de Airbnb/Booking (se importan solos: al mirar la
+  página, máx. cada 15 min, y una vez al día con el cron de Vercel) y se
+  copia el enlace "Exportar" para pegarlo en Airbnb/Booking. Función
+  `api/ical.js`; tablas `cab_bloqueos` y `cab_ical_fuentes`.
 - **Calendario**: calendario mensual normal (lunes a domingo). Arriba se
   eligen las cabañas a mostrar (cada una con su color). Pinchar una reserva
   muestra todos sus datos; pinchar un día libre crea una reserva ese día.

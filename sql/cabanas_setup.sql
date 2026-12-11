@@ -297,6 +297,46 @@ alter table public.cab_retenciones add column if not exists ip text not null def
 alter table public.cab_retenciones enable row level security;   -- sin políticas: solo por funciones
 create index if not exists cab_retenciones_cab on public.cab_retenciones (cabana_id, checkin, checkout);
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- DÍAS BLOQUEADOS (reservas de Airbnb, Booking, mantención, uso personal…)
+-- origen 'manual' = los bloquea el admin; 'ical' = importados solos desde el
+-- calendario de Airbnb/Booking (cab_ical_fuentes). 'hasta' es el día de salida
+-- (no se incluye), igual que checkout en las reservas.
+-- ═══════════════════════════════════════════════════════════════════════
+create table if not exists public.cab_bloqueos (
+    id         uuid primary key default gen_random_uuid(),
+    cabana_id  text not null references public.cab_cabanas(id) on delete cascade,
+    desde      date not null,
+    hasta      date not null,
+    motivo     text not null default '',
+    origen     text not null default 'manual' check (origen in ('manual', 'ical')),
+    fuente     text not null default '',
+    uid        text not null default '',
+    creado     timestamptz not null default now(),
+    check (hasta > desde)
+);
+create index if not exists cab_bloqueos_cab on public.cab_bloqueos (cabana_id, desde, hasta);
+alter table public.cab_bloqueos enable row level security;
+drop policy if exists cab_bloqueos_admin on public.cab_bloqueos;
+create policy cab_bloqueos_admin on public.cab_bloqueos for all to authenticated
+    using (public.cab_es_admin()) with check (public.cab_es_admin());
+
+-- Calendarios externos a importar (enlace .ics de Airbnb, Booking, etc.)
+create table if not exists public.cab_ical_fuentes (
+    id          uuid primary key default gen_random_uuid(),
+    cabana_id   text not null references public.cab_cabanas(id) on delete cascade,
+    nombre      text not null default 'Airbnb',
+    url         text not null check (url ~* '^https://'),
+    ultima_sync timestamptz,
+    ultimo_error text not null default '',
+    eventos     int not null default 0,
+    creado      timestamptz not null default now()
+);
+alter table public.cab_ical_fuentes enable row level security;
+drop policy if exists cab_ical_fuentes_admin on public.cab_ical_fuentes;
+create policy cab_ical_fuentes_admin on public.cab_ical_fuentes for all to authenticated
+    using (public.cab_es_admin()) with check (public.cab_es_admin());
+
 create or replace function public.cab_limpiar_vencidas()
 returns void language plpgsql security definer set search_path = public as $$
 declare v_horas int;
@@ -326,11 +366,16 @@ set search_path = public
 as $$
 begin
     perform public.cab_limpiar_vencidas();
+    perform public.cab_ical_pedir_sync(false);     -- trae lo nuevo de Airbnb/Booking (máx. cada 15 min)
     return query
     select r.cabana_id, r.checkin, r.checkout, 'reservada'::text, null::timestamptz
       from public.cab_reservas r
      where r.estado in ('pendiente','confirmada')
        and r.checkout >= (now() at time zone 'America/Santiago')::date
+    union all
+    select b.cabana_id, b.desde, b.hasta, 'reservada'::text, null::timestamptz
+      from public.cab_bloqueos b
+     where b.hasta >= (now() at time zone 'America/Santiago')::date
     union all
     select h.cabana_id, h.checkin, h.checkout, 'en_proceso'::text, h.expira
       from public.cab_retenciones h
@@ -363,7 +408,9 @@ begin
     perform public.cab_limpiar_vencidas();
     if exists (select 1 from public.cab_reservas r
                 where r.cabana_id = p_cabana and r.estado in ('pendiente','confirmada')
-                  and r.checkin < p_checkout and r.checkout > p_checkin) then
+                  and r.checkin < p_checkout and r.checkout > p_checkin)
+       or exists (select 1 from public.cab_bloqueos b
+                where b.cabana_id = p_cabana and b.desde < p_checkout and b.hasta > p_checkin) then
         delete from public.cab_retenciones where sesion = p_sesion;
         return query select false, 'reservada'::text, null::timestamptz; return;
     end if;
@@ -466,6 +513,10 @@ begin
                   and r.estado in ('pendiente','confirmada')
                   and r.checkin < v_out and r.checkout > v_in) then
         raise exception 'Lo sentimos: otra persona acaba de reservar esas fechas en %. Elige otro rango.', v_cab.nombre;
+    end if;
+    if exists (select 1 from public.cab_bloqueos b
+                where b.cabana_id = v_cab.id and b.desde < v_out and b.hasta > v_in) then
+        raise exception 'Esas fechas no están disponibles en %. Elige otro rango.', v_cab.nombre;
     end if;
     -- Fechas apartadas por OTRA persona que está llenando el formulario
     if exists (select 1 from public.cab_retenciones h
@@ -1102,13 +1153,107 @@ update public.cab_ajustes
  where id = 1 and contrato_reserva like '%El saldo se paga al terminar la estadía.%';
 
 -- ═══════════════════════════════════════════════════════════════════════
+-- SINCRONIZAR CON AIRBNB / BOOKING (calendarios iCal)
+--  · Importar: la función de Vercel /api/ical descarga el .ics de cada fuente
+--    y guarda sus fechas como bloqueos (se reemplazan en cada sincronización).
+--  · Exportar: /api/ical?cabana=…&k=… entrega nuestras reservas y bloqueos
+--    manuales en formato iCal, para pegarlo en Airbnb/Booking.
+--  · Se sincroniza sola: cuando alguien mira la página (máx. cada 15 min) y
+--    además una vez al día (cron de Vercel).
+-- ═══════════════════════════════════════════════════════════════════════
+alter table public.cab_privado add column if not exists ical_clave  text not null default '';
+alter table public.cab_privado add column if not exists sitio_url   text not null default '';
+alter table public.cab_privado add column if not exists ical_ultima timestamptz;
+update public.cab_privado set ical_clave = replace(gen_random_uuid()::text, '-', '') where id = 1 and ical_clave = '';
+
+-- Para la función de Vercel (con el token que solo conoce la base)
+create or replace function public.cab_ical_fuentes_sync(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+    if coalesce(p_token, '') = '' or p_token is distinct from (select push_token from public.cab_privado where id = 1) then raise exception 'token'; end if;
+    return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'cabana_id', f.cabana_id, 'nombre', f.nombre, 'url', f.url))
+                       from public.cab_ical_fuentes f), '[]'::jsonb);
+end;
+$$;
+grant execute on function public.cab_ical_fuentes_sync(text) to anon, authenticated;
+
+-- Reemplaza los bloqueos importados de una fuente. p_eventos = [{uid, desde, hasta, resumen}]
+create or replace function public.cab_ical_guardar(p_token text, p_fuente uuid, p_eventos jsonb, p_error text)
+returns int language plpgsql security definer set search_path = public as $$
+declare f public.cab_ical_fuentes%rowtype; n int := 0;
+begin
+    if coalesce(p_token, '') = '' or p_token is distinct from (select push_token from public.cab_privado where id = 1) then raise exception 'token'; end if;
+    select * into f from public.cab_ical_fuentes where id = p_fuente;
+    if not found then return 0; end if;
+    if coalesce(p_error, '') <> '' then
+        -- Si falla la descarga se CONSERVAN los bloqueos anteriores (más seguro)
+        update public.cab_ical_fuentes set ultimo_error = left(p_error, 300), ultima_sync = now() where id = f.id;
+        return -1;
+    end if;
+    delete from public.cab_bloqueos where origen = 'ical' and fuente = f.id::text;
+    insert into public.cab_bloqueos (cabana_id, desde, hasta, motivo, origen, fuente, uid)
+    select f.cabana_id, (e->>'desde')::date, (e->>'hasta')::date, left(f.nombre || coalesce(' · ' || nullif(e->>'resumen', ''), ''), 120), 'ical', f.id::text, left(coalesce(e->>'uid', ''), 200)
+      from jsonb_array_elements(coalesce(p_eventos, '[]'::jsonb)) e
+     where (e->>'hasta')::date > (e->>'desde')::date
+       and (e->>'hasta')::date >= (now() at time zone 'America/Santiago')::date
+       and (e->>'desde')::date <= (now() at time zone 'America/Santiago')::date + 730
+     limit 1000;
+    get diagnostics n = row_count;
+    update public.cab_ical_fuentes set ultimo_error = '', ultima_sync = now(), eventos = n where id = f.id;
+    return n;
+end;
+$$;
+grant execute on function public.cab_ical_guardar(text, uuid, jsonb, text) to anon, authenticated;
+
+-- Exportar (lo que Airbnb/Booking leen): solo fechas, sin datos personales
+create or replace function public.cab_ical_exportar(p_clave text, p_cabana text)
+returns table (uid text, desde date, hasta date, resumen text)
+language plpgsql security definer set search_path = public as $$
+begin
+    if coalesce(p_clave, '') = '' or p_clave is distinct from (select ical_clave from public.cab_privado where id = 1) then raise exception 'clave'; end if;
+    return query
+    select 'reserva-' || r.id::text, r.checkin, r.checkout, 'Reservado'::text
+      from public.cab_reservas r
+     where r.cabana_id = p_cabana and r.estado in ('pendiente', 'confirmada')
+       and r.checkout >= (now() at time zone 'America/Santiago')::date - 30
+    union all
+    select 'bloqueo-' || b.id::text, b.desde, b.hasta, 'No disponible'::text
+      from public.cab_bloqueos b
+     where b.cabana_id = p_cabana and b.origen = 'manual'          -- los importados no se devuelven (evita rebotes)
+       and b.hasta >= (now() at time zone 'America/Santiago')::date - 30;
+end;
+$$;
+grant execute on function public.cab_ical_exportar(text, text) to anon, authenticated;
+
+-- Pide una sincronización (como mucho cada 15 min). La llama la base sola al
+-- mirar la página, el cron diario de Vercel y el botón "Sincronizar ahora".
+create or replace function public.cab_ical_pedir_sync(p_forzar boolean default false)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v public.cab_privado%rowtype;
+begin
+    select * into v from public.cab_privado where id = 1;
+    if v.sitio_url not like 'https://%' or v.push_token = '' then return false; end if;
+    if not exists (select 1 from public.cab_ical_fuentes) then return false; end if;
+    if not coalesce(p_forzar and public.cab_es_admin(), false)
+       and v.ical_ultima is not null and v.ical_ultima > now() - interval '15 minutes' then return false; end if;
+    update public.cab_privado set ical_ultima = now() where id = 1;
+    perform net.http_post(url := v.sitio_url || '/api/ical', body := jsonb_build_object('token', v.push_token),
+                          headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+    return true;
+exception when others then
+    return false;   -- sin pg_net o sin red: no bloquea nada
+end;
+$$;
+grant execute on function public.cab_ical_pedir_sync(boolean) to anon, authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
 -- TIEMPO REAL (opcional): las páginas abiertas ya se actualizan con el aviso
 -- que manda el admin al guardar; esto agrega los cambios nativos de las tablas.
 -- ═══════════════════════════════════════════════════════════════════════
 do $$
 declare t text;
 begin
-    foreach t in array array['cab_ajustes','cab_cabanas','cab_enlaces','cab_resenas','cab_reservas'] loop
+    foreach t in array array['cab_ajustes','cab_cabanas','cab_enlaces','cab_resenas','cab_reservas','cab_bloqueos'] loop
         begin
             execute format('alter publication supabase_realtime add table public.%I', t);
         exception when duplicate_object or undefined_object then null;

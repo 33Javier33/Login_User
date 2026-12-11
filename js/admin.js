@@ -105,7 +105,8 @@ function escucharReservas() {
     try {
         canalCambios()
             .on('broadcast', { event: 'cambio' }, m => { if (m.payload && m.payload.tipo === 'reservas') pedirReservas(); })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'cab_reservas' }, pedirReservas);
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'cab_reservas' }, pedirReservas)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'cab_bloqueos' }, () => { clearTimeout(_timerRes); _timerRes = setTimeout(async () => { await cargarBloqueos(); renderCalendario(); }, 800); });
         canalSuscrito();
     } catch (e) { /* respaldo abajo */ }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirReservas(); });
@@ -131,6 +132,12 @@ async function cargarTodo() {
     A.resenas = rese.data || [];
     const priv = await cabDb.from('cab_privado').select('*').eq('id', 1).maybeSingle();
     A.privado = (!priv.error && priv.data) || { id: 1, correo_url: '', correo_clave: '' };
+    await cargarBloqueos();
+    // La base necesita saber la dirección del sitio para sincronizar calendarios
+    if (A.privado.id && 'sitio_url' in A.privado && A.privado.sitio_url !== location.origin && /^https:/.test(location.origin)) {
+        const r = await cabDb.from('cab_privado').update({ sitio_url: location.origin }).eq('id', 1).select().single();
+        if (!r.error) A.privado = r.data;
+    }
     llenarSelectCabanas();
     renderTodo(true);
     renderTextos();
@@ -514,6 +521,8 @@ function editarReserva(r, preset) {
         if (['pendiente', 'confirmada'].includes(d.estado)) {
             const choque = A.reservas.find(x => x.id !== r.id && x.cabana_id === d.cabana_id && ['pendiente', 'confirmada'].includes(x.estado) && d.checkin < x.checkout && d.checkout > x.checkin);
             if (choque && !confirm(`Atención: se cruza con ${choque.codigo} (${choque.nombre}, ${fechaCL(choque.checkin)}–${fechaCL(choque.checkout)}). ¿Guardar igual?`)) return;
+            const bq = (A.bloqueos || []).find(x => x.cabana_id === d.cabana_id && d.checkin < x.hasta && d.checkout > x.desde);
+            if (bq && !confirm(`Atención: esas fechas están BLOQUEADAS (${bq.motivo || 'bloqueo'}, ${fechaCL(bq.desde)}–${fechaCL(bq.hasta)}). ¿Guardar igual?`)) return;
         }
         const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
         let resp;
@@ -1229,6 +1238,7 @@ function renderCalendario() {
         if (d < 1 || d > nDias) { html += `<div class="min-h-[96px] bg-stone-50 border-r border-b border-stone-100"></div>`; continue; }
         const f = dia(d), esHoy = f === hoy;
         const noche = res.filter(r => r.checkin <= f && r.checkout > f);
+        const bloq = (A.bloqueos || []).filter(b => vis.has(b.cabana_id) && b.desde <= f && b.hasta > f);
         const salen = res.filter(r => r.checkout === f);
         html += `<div data-cal-dia="${f}" class="min-h-[96px] p-1 border-r border-b border-stone-100 hover:bg-bosque-50/50 cursor-pointer ${i % 7 >= 5 ? 'bg-stone-50/60' : ''}">
             <div class="flex justify-between items-center mb-0.5">
@@ -1248,11 +1258,19 @@ function renderCalendario() {
                     class="w-full text-left text-[10px] sm:text-[11px] leading-tight font-semibold rounded px-1 py-0.5 truncate">
                     ${inicio ? '<i class="fa-solid fa-right-to-bracket mr-0.5"></i>' : ''}${esc(r.nombre)}${r.estado === 'pendiente' && r.abono_comprobante ? ' <i class="fa-solid fa-receipt"></i>' : ''}</button>`;
             }).join('')}
+            ${bloq.map(b => {
+                const col = colorCab(b.cabana_id);
+                return `<button type="button" data-cal-bloq="${b.id}" title="Bloqueado · ${esc(nombreCabana(b.cabana_id))} · ${esc(b.motivo || '')}"
+                    style="background:repeating-linear-gradient(45deg,#e7e5e4 0 4px,#f5f5f4 4px 8px);color:#44403c;border:2px solid #d6d3d1;border-left:4px solid ${col.fondo}"
+                    class="w-full text-left text-[10px] sm:text-[11px] leading-tight font-semibold rounded px-1 py-0.5 truncate">
+                    <i class="fa-solid ${b.origen === 'ical' ? 'fa-arrows-rotate' : 'fa-lock'} mr-0.5"></i>${esc(b.motivo || 'Bloqueado')}</button>`;
+            }).join('')}
             </div>
         </div>`;
     }
     html += `</div>`;
     $('cal-grilla').innerHTML = html;
+    renderSync();
 }
 
 $('cal-cabanas').addEventListener('click', e => {
@@ -1283,9 +1301,214 @@ $('cal-canceladas').addEventListener('change', renderCalendario);
 $('cal-grilla').addEventListener('click', ev => {
     const r = ev.target.closest('[data-cal-res]');
     if (r) return verReserva(r.dataset.calRes);
+    const b = ev.target.closest('[data-cal-bloq]');
+    if (b) return verBloqueo(b.dataset.calBloq);
     const d = ev.target.closest('[data-cal-dia]');
-    if (d) editarReserva(null, { cabana_id: cabsVisibles()[0], checkin: d.dataset.calDia });
+    if (d) elegirAccionDia(d.dataset.calDia);
 });
+
+// ============================================================
+// DÍAS BLOQUEADOS Y SINCRONIZACIÓN CON AIRBNB / BOOKING
+// ============================================================
+A.bloqueos = []; A.fuentes = [];
+const MOTIVOS = ['Airbnb', 'Booking', 'Mantención', 'Uso personal', 'Otro'];
+const FUENTES = ['Airbnb', 'Booking', 'Vrbo', 'Google Calendar', 'Otra'];
+function nombreCabana(id) { return (A.cabanas.find(c => c.id === id) || {}).nombre || id; }
+
+async function cargarBloqueos() {
+    const [b, f] = await Promise.all([
+        cabDb.from('cab_bloqueos').select('*').gte('hasta', sumarDias(hoyISO(), -60)).order('desde'),
+        cabDb.from('cab_ical_fuentes').select('*').order('creado')
+    ]);
+    A.bloqueos = b.error ? [] : (b.data || []);
+    A.fuentes = f.error ? [] : (f.data || []);
+    A.sinTablasBloqueo = !!(b.error || f.error);
+}
+
+function elegirAccionDia(fecha) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    const nombre = new Date(y, m - 1, d).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+    abrirModal(`¿Qué quieres hacer el ${nombre}?`, `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button type="button" id="dia-reserva" class="btn btn-p !py-4 !text-sm justify-center"><i class="fa-solid fa-calendar-plus"></i>Nueva reserva</button>
+            <button type="button" id="dia-bloquear" class="btn btn-s !py-4 !text-sm justify-center"><i class="fa-solid fa-lock"></i>Bloquear días</button>
+        </div>`);
+    $('dia-reserva').onclick = () => editarReserva(null, { cabana_id: cabsVisibles()[0], checkin: fecha });
+    $('dia-bloquear').onclick = () => dialogoBloquear({ cabana_id: cabsVisibles().length === 1 ? cabsVisibles()[0] : '', desde: fecha });
+}
+
+function dialogoBloquear(pre = {}) {
+    if (A.sinTablasBloqueo) return showToast('Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.', 'warning');
+    const desde = pre.desde || hoyISO();
+    abrirModal('Bloquear días', `
+    <form id="form-bloq" class="space-y-4">
+        <div>
+            <label class="etiqueta">Cabaña</label>
+            <select name="cabana" class="campo">
+                <option value="__todas">Todas las cabañas</option>
+                ${A.cabanas.map(c => `<option value="${esc(c.id)}" ${c.id === pre.cabana_id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}
+            </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+            <div><label class="etiqueta">Primer día bloqueado</label><input type="date" name="desde" class="campo" value="${desde}" required></div>
+            <div><label class="etiqueta">Último día bloqueado</label><input type="date" name="ultimo" class="campo" value="${desde}" required></div>
+        </div>
+        <p id="bloq-resumen" class="text-xs text-stone-600"></p>
+        <div>
+            <label class="etiqueta">Motivo</label>
+            <div class="flex flex-wrap gap-1.5" id="bloq-motivos">${MOTIVOS.map((m, i) => `<button type="button" class="tipo-op ${i === 0 ? 'on' : ''}" data-motivo="${m}">${m}</button>`).join('')}</div>
+            <input name="detalle" class="campo mt-2" maxlength="80" placeholder="Detalle (opcional): ej. nombre del huésped de Airbnb">
+        </div>
+        <p id="bloq-aviso" class="hidden text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"></p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-stone-100">
+            <button type="button" class="btn btn-s" onclick="cerrarModal()">Volver</button>
+            <button type="submit" class="btn btn-p !py-2.5"><i class="fa-solid fa-lock"></i>Bloquear</button>
+        </div>
+    </form>`);
+    const f = $('form-bloq');
+    let motivo = MOTIVOS[0];
+    $('bloq-motivos').addEventListener('click', e => {
+        const b = e.target.closest('[data-motivo]'); if (!b) return;
+        motivo = b.dataset.motivo;
+        $('bloq-motivos').querySelectorAll('[data-motivo]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    const revisar = () => {
+        if (f.ultimo.value < f.desde.value) f.ultimo.value = f.desde.value;
+        const n = nochesEntre(f.desde.value, sumarDias(f.ultimo.value, 1));
+        const cabs = f.cabana.value === '__todas' ? A.cabanas.map(c => c.id) : [f.cabana.value];
+        $('bloq-resumen').innerHTML = `Se bloquean <strong>${n} día${n === 1 ? '' : 's'}</strong>: del ${fechaCL(f.desde.value)} al ${fechaCL(f.ultimo.value)} (nadie podrá reservar esas noches en ${cabs.length > 1 ? 'ninguna cabaña' : esc(nombreCabana(cabs[0]))}).`;
+        const hasta = sumarDias(f.ultimo.value, 1);
+        const cruces = A.reservas.filter(r => cabs.includes(r.cabana_id) && ['pendiente', 'confirmada'].includes(r.estado) && r.checkin < hasta && r.checkout > f.desde.value);
+        $('bloq-aviso').classList.toggle('hidden', !cruces.length);
+        $('bloq-aviso').innerHTML = cruces.length ? `<i class="fa-solid fa-triangle-exclamation mr-1"></i>Ojo: ya hay ${cruces.length} reserva(s) en esas fechas: ${cruces.map(r => `${esc(r.nombre)} (${fechaCL(r.checkin)}–${fechaCL(r.checkout)})`).join(', ')}. El bloqueo no las cancela.` : '';
+    };
+    ['change', 'input'].forEach(ev => f.addEventListener(ev, revisar));
+    revisar();
+    f.addEventListener('submit', e => {
+        e.preventDefault();
+        guardando(f.querySelector('button[type=submit]'), async () => {
+            const hasta = sumarDias(f.ultimo.value, 1);
+            const cabs = f.cabana.value === '__todas' ? A.cabanas.map(c => c.id) : [f.cabana.value];
+            const texto = [motivo === 'Otro' ? '' : motivo, f.detalle.value.trim()].filter(Boolean).join(' · ') || 'Bloqueado';
+            const filas = cabs.map(id => ({ cabana_id: id, desde: f.desde.value, hasta, motivo: texto, origen: 'manual' }));
+            const { data, error } = await cabDb.from('cab_bloqueos').insert(filas).select();
+            if (error) throw error;
+            A.bloqueos.push(...data);
+            cerrarModal(); renderCalendario(); avisarPaginas();
+            showToast(`Listo: ${nochesEntre(f.desde.value, hasta)} día(s) bloqueado(s).`);
+            return true;
+        }, 'Bloqueado');
+    });
+}
+
+function verBloqueo(id) {
+    const b = A.bloqueos.find(x => x.id === id);
+    if (!b) return;
+    const ultimo = sumarDias(b.hasta, -1);
+    const fuente = A.fuentes.find(x => x.id === b.fuente);
+    abrirModal('Días bloqueados', `
+        <div class="space-y-3 text-sm">
+            <div class="bg-stone-50 rounded-xl p-3 border border-stone-200 space-y-1">
+                <p><strong>${esc(nombreCabana(b.cabana_id))}</strong></p>
+                <p>Del ${fechaCL(b.desde)} al ${fechaCL(ultimo)} (${nochesEntre(b.desde, b.hasta)} día${nochesEntre(b.desde, b.hasta) === 1 ? '' : 's'})</p>
+                <p class="text-stone-600">Motivo: ${esc(b.motivo || '—')}</p>
+            </div>
+            ${b.origen === 'ical'
+                ? `<p class="text-xs p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900"><i class="fa-solid fa-arrows-rotate mr-1"></i>Viene del calendario de <strong>${esc(fuente ? fuente.nombre : 'otra página')}</strong> y se actualiza solo. Para liberarlo, hazlo en ${esc(fuente ? fuente.nombre : 'esa página')}.</p>`
+                : `<div class="flex justify-end"><button type="button" id="bloq-borrar" class="btn btn-d !py-2.5"><i class="fa-solid fa-lock-open"></i>Desbloquear estos días</button></div>`}
+        </div>`);
+    if ($('bloq-borrar')) $('bloq-borrar').onclick = async () => {
+        const { error } = await cabDb.from('cab_bloqueos').delete().eq('id', b.id);
+        if (error) return showToast(msgError(error), 'error');
+        A.bloqueos = A.bloqueos.filter(x => x.id !== b.id);
+        cerrarModal(); renderCalendario(); avisarPaginas();
+        showToast('Días desbloqueados: ya se pueden reservar.');
+    };
+}
+$('cal-bloquear').addEventListener('click', () => dialogoBloquear({ cabana_id: cabsVisibles().length === 1 ? cabsVisibles()[0] : '' }));
+
+// ---- Sincronización
+function hace(f) {
+    if (!f) return 'nunca';
+    const min = Math.round((Date.now() - new Date(f)) / 60000);
+    return min < 1 ? 'recién' : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`;
+}
+function renderSync() {
+    if (!$('sync-cabanas')) return;
+    if (A.sinTablasBloqueo) { $('sync-cabanas').innerHTML = '<p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">Falta actualizar la base: vuelve a correr cabanas_setup.sql en Supabase.</p>'; return; }
+    const clave = (A.privado || {}).ical_clave || '';
+    $('sync-cabanas').innerHTML = A.cabanas.map(c => {
+        const fs = A.fuentes.filter(f => f.cabana_id === c.id);
+        const exp = clave ? `${location.origin}/api/ical?cabana=${encodeURIComponent(c.id)}&k=${clave}` : '';
+        const col = colorCab(c.id);
+        return `<div class="rounded-xl border border-stone-200 p-3 space-y-3" style="border-left:4px solid ${col.fondo}">
+            <p class="font-bold text-sm text-stone-900">${esc(c.nombre)}</p>
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1"><i class="fa-solid fa-download mr-1"></i>Importar (traer reservas de otras páginas)</p>
+                ${fs.map(f => `<div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-stone-100 text-xs">
+                    <span><strong>${esc(f.nombre)}</strong> <span class="text-stone-400 break-all">${esc(f.url.slice(0, 48))}…</span></span>
+                    <span class="flex items-center gap-2">${f.ultimo_error
+                        ? `<span class="text-red-700"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(f.ultimo_error)}</span>`
+                        : `<span class="text-emerald-700"><i class="fa-solid fa-check"></i> ${f.ultima_sync ? `${f.eventos} bloqueo(s) · ${hace(f.ultima_sync)}` : 'esperando la primera sincronización'}</span>`}
+                        <button class="btn btn-d !py-1 !px-2" data-quitar-fuente="${f.id}" title="Quitar"><i class="fa-solid fa-xmark"></i></button></span>
+                </div>`).join('')}
+                <div class="flex flex-wrap gap-2 mt-2">
+                    <select class="campo !py-2 !w-auto" data-fuente-nombre="${esc(c.id)}">${FUENTES.map(n => `<option>${n}</option>`).join('')}</select>
+                    <input class="campo !py-2 flex-1 min-w-[200px]" data-fuente-url="${esc(c.id)}" placeholder="Pega aquí el enlace .ics de Airbnb/Booking">
+                    <button type="button" class="btn btn-p" data-fuente-agregar="${esc(c.id)}"><i class="fa-solid fa-plus"></i>Agregar</button>
+                </div>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1"><i class="fa-solid fa-upload mr-1"></i>Exportar (para pegar en Airbnb/Booking)</p>
+                ${exp ? `<div class="flex gap-2"><input class="campo !py-2 font-mono !text-[11px] flex-1" readonly value="${esc(exp)}">
+                    <button type="button" class="btn btn-s" data-copiar="${esc(exp)}"><i class="fa-regular fa-copy pointer-events-none"></i>Copiar</button></div>`
+                    : '<p class="text-xs text-amber-800">Falta actualizar la base (cabanas_setup.sql).</p>'}
+            </div>
+        </div>`;
+    }).join('');
+}
+$('sync-cabanas').addEventListener('click', async e => {
+    const ag = e.target.closest('[data-fuente-agregar]');
+    const qu = e.target.closest('[data-quitar-fuente]');
+    if (ag) {
+        const id = ag.dataset.fuenteAgregar;
+        const url = document.querySelector(`[data-fuente-url="${CSS.escape(id)}"]`).value.trim().replace(/^webcal:\/\//i, 'https://');
+        const nombre = document.querySelector(`[data-fuente-nombre="${CSS.escape(id)}"]`).value;
+        if (!/^https:\/\/\S+$/i.test(url)) return showToast('Pega el enlace completo del calendario (empieza con https://).', 'warning');
+        if (/\/api\/ical\?/.test(url) && url.startsWith(location.origin)) return showToast('Ese es el enlace de ESTA página: va en Airbnb/Booking, no aquí.', 'warning');
+        await guardando(ag, async () => {
+            const { data, error } = await cabDb.from('cab_ical_fuentes').insert({ cabana_id: id, nombre, url }).select().single();
+            if (error) throw error;
+            A.fuentes.push(data); renderSync();
+            await sincronizarAhora(true);
+            return true;
+        }, 'Agregado');
+    }
+    if (qu) {
+        if (!confirm('¿Quitar este calendario? Se borrarán los días que había traído.')) return;
+        const id = qu.dataset.quitarFuente;
+        await cabDb.from('cab_bloqueos').delete().eq('origen', 'ical').eq('fuente', id);
+        const { error } = await cabDb.from('cab_ical_fuentes').delete().eq('id', id);
+        if (error) return showToast(msgError(error), 'error');
+        A.fuentes = A.fuentes.filter(f => f.id !== id);
+        A.bloqueos = A.bloqueos.filter(b => b.fuente !== id);
+        renderSync(); renderCalendario(); avisarPaginas();
+    }
+});
+async function sincronizarAhora(silencioso) {
+    const { data, error } = await cabDb.rpc('cab_ical_pedir_sync', { p_forzar: true });
+    if (error) { if (!silencioso) showToast(msgError(error), 'error'); return false; }
+    if (!data) { if (!silencioso) showToast(A.fuentes.length ? 'No se pudo pedir la sincronización (¿está activada la extensión pg_net en Supabase?).' : 'Primero agrega el enlace de un calendario.', 'warning'); return false; }
+    showToast('Sincronizando con los calendarios externos…');
+    // la base llama a /api/ical por detrás: esperar unos segundos y recargar
+    for (const ms of [4000, 6000, 8000]) {
+        await new Promise(r => setTimeout(r, ms));
+        await cargarBloqueos(); renderCalendario(); renderSync();
+    }
+    avisarPaginas();
+    return true;
+}
+$('sync-ahora').addEventListener('click', e => guardando(e.currentTarget, () => sincronizarAhora(false), 'Listo'));
 
 // ============================================================
 // TEXTOS DE LA PÁGINA
